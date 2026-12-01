@@ -20,10 +20,17 @@ const enviar = async (phoneId, to, payload) => {
   if (!r.ok) {
     logger.error("Error de Meta", {status: r.status, body: await r.text()});
   }
+  return r.ok;
 };
 
 const texto = (phoneId, to, body) =>
   enviar(phoneId, to, {type: "text", text: {body}});
+
+const plantilla = (phoneId, to, nombre, idioma, componentes) =>
+  enviar(phoneId, to, {
+    type: "template",
+    template: {name: nombre, language: {code: idioma}, components: componentes},
+  });
 
 const botones = (phoneId, to, body, items) =>
   enviar(phoneId, to, {
@@ -50,4 +57,4 @@ const lista = (phoneId, to, body, boton, filas) =>
     },
   });
 
-module.exports = {TOKEN, texto, botones, lista};
+module.exports = {TOKEN, texto, plantilla, botones, lista};

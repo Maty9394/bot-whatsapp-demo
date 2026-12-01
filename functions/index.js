@@ -3,8 +3,10 @@ const logger = require("firebase-functions/logger");
 const {defineSecret} = require("firebase-functions/params");
 const {initializeApp} = require("firebase-admin/app");
 const {getFirestore, FieldValue} = require("firebase-admin/firestore");
+const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {TOKEN} = require("./wa");
 const {procesar} = require("./flujo");
+const {enviarRecordatorios} = require("./recordatorios");
 
 initializeApp();
 const db = getFirestore();
@@ -46,7 +48,8 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
   const convRef = db.doc(`consultorios/${cid}/conversaciones/${from}`);
   const conv = (await convRef.get()).data();
   const opcion = msg.interactive?.list_reply?.id ||
-    msg.interactive?.button_reply?.id || "";
+    msg.interactive?.button_reply?.id ||
+    msg.button?.payload || "";
   const raw = (msg.text?.body || "").trim();
   logger.info("Mensaje", {cid, tipo: msg.type, opcion});
 
@@ -66,4 +69,13 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
     actualizadoAt: FieldValue.serverTimestamp(),
   }, {merge: true});
   res.sendStatus(200);
+});
+
+// Cada 15 minutos avisa de los turnos que empiezan en unas 24 horas
+exports.recordatorios = onSchedule({
+  schedule: "every 15 minutes",
+  timeZone: "America/Argentina/Buenos_Aires",
+  secrets: [TOKEN],
+}, async () => {
+  await enviarRecordatorios(db);
 });
