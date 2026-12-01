@@ -176,6 +176,140 @@
     .dias { display: grid; gap: 6px; margin-top: 8px; }
     .dia { display: grid; grid-template-columns: 130px 112px 112px; gap: 8px; align-items: center; }
 
+    /* Ficha de cliente */
+    textarea {
+      font: inherit; color: inherit; padding: 9px 11px; resize: vertical;
+      border: 1px solid var(--linea); border-radius: 8px; background: #fff; width: 100%;
+    }
+    textarea:focus { outline: none; border-color: var(--marca); box-shadow: 0 0 0 3px var(--marca-suave); }
+    input[type=search] { width: 100%; margin-bottom: 12px; }
+    .ficha { display: grid; gap: 12px; margin-top: 14px; }
+    .ficha label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
+    .ficha h2 { margin: 6px 0 0; }
+    .ficha-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ficha-cab small { color: var(--tenue); display: block; }
+    .resumen { display: flex; gap: 8px; flex-wrap: wrap; }
+    .dato { background: #f3f5f8; border-radius: 8px; padding: 6px 12px; font-size: .9rem; color: var(--tenue); }
+    .dato b { color: var(--tinta); font-size: 1.05rem; margin-right: 3px; }
+    .dato.alerta { background: var(--rojo-suave); color: var(--rojo); }
+    .dato.alerta b { color: var(--rojo); }
+    .historial { display: grid; }
+    .hist {
+      display: grid; grid-template-columns: 110px 1fr auto; gap: 10px;
+      padding: 8px 0; border-top: 1px solid var(--linea); align-items: center; font-size: .93rem;
+    }
+    .hist .hf { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .hist.cancelado span:not(.badge) { color: var(--tenue); text-decoration: line-through; }
+    .hist.confirmado .badge, .badge.est-confirmado { background: var(--marca-suave); color: var(--marca); }
+    .hist.reservado .badge, .badge.est-reservado { background: var(--ambar-suave); color: var(--ambar); }
+    .hist.asistio .badge, .badge.est-asistio { background: #e6eefb; color: var(--azul); }
+    .hist.ausente .badge, .hist.cancelado .badge, .badge.est-cancelado, .badge.est-ausente { background: var(--rojo-suave); color: var(--rojo); }
+
+    /* Chats */
+    #app.ancho { max-width: 1200px; }
+    .chats {
+      display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 210px);
+      min-height: 420px; background: var(--papel); border: 1px solid var(--linea);
+      border-radius: var(--radio); overflow: hidden;
+    }
+    .chats-lista { overflow-y: auto; border-right: 1px solid var(--linea); }
+    .chat-item {
+      display: block; width: 100%; text-align: left; background: none; color: inherit;
+      border: none; border-bottom: 1px solid var(--linea); border-radius: 0; padding: 12px 14px;
+      font-weight: 400;
+    }
+    .chat-item:hover { background: #f6f8fa; border-color: var(--linea); }
+    .chat-item.activo { background: var(--marca-suave); }
+    .ci-cab, .ci-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .ci-cab small { color: var(--tenue); }
+    .ci-txt { color: var(--tenue); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .nl { background: var(--marca); color: #fff; border-radius: 999px; font-size: .75rem; font-weight: 650; padding: 1px 7px; }
+    .tag { background: var(--ambar-suave); color: var(--ambar); border-radius: 999px; font-size: .72rem; font-weight: 600; padding: 1px 8px; }
+    .chats-detalle { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+    .chats-detalle > .vacio { margin: auto; border: none; background: none; }
+    .chat-cab { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+    .cc-nombre { flex: 1; min-width: 120px; }
+    .cc-nombre small { color: var(--tenue); display: block; }
+    .atras { display: none; }
+    .ficha-lado.visible { max-height: 45%; overflow-y: auto; padding: 0 12px 12px; border-bottom: 1px solid var(--linea); background: #fafbfc; }
+    .ficha-lado .card { border: none; background: none; padding: 8px 0; }
+    .msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #f3f5f8; }
+    .msg { max-width: 75%; display: grid; gap: 2px; }
+    .msg .txt { padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--linea); }
+    .msg small { color: var(--tenue); font-size: .72rem; padding: 0 4px; }
+    .msg.in { align-self: flex-start; }
+    .msg.out { align-self: flex-end; text-align: right; }
+    .msg.out.agente .txt { background: var(--marca); color: #fff; border-color: var(--marca); }
+    .msg.out.bot .txt { background: #d7ece3; border-color: #b4d9c8; }
+    .composer { padding: 10px 14px; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
+    .composer .acciones { justify-content: flex-end; }
+
+    /* Calendario */
+    .barra .cal-titulo { margin: 0 6px; min-width: 140px; }
+    .barra label.inline { display: flex; gap: 6px; align-items: center; color: var(--tenue); font-size: .9rem; margin-left: auto; }
+    .cal-marco { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: auto; max-height: calc(100vh - 260px); }
+    .cal-grilla { display: flex; min-width: 560px; position: relative; }
+    .cal-grilla.dia { min-width: 0; }
+    .cal-eje { width: 52px; flex: none; border-right: 1px solid var(--linea); position: sticky; left: 0; background: var(--papel); z-index: 3; }
+    .cal-horas { position: relative; }
+    .cal-hora { position: absolute; right: 8px; transform: translateY(-50%); font-size: .72rem; color: var(--tenue); font-variant-numeric: tabular-nums; }
+    .cal-hora:first-child { transform: none; top: 3px !important; }
+    .cal-col { flex: 1; min-width: 0; border-right: 1px solid var(--linea); }
+    .cal-col:last-child { border-right: none; }
+    .cal-cab { height: 52px; display: grid; place-content: center; text-align: center; border-bottom: 1px solid var(--linea); position: sticky; top: 0; background: var(--papel); z-index: 2; line-height: 1.15; }
+    .cal-cab span { font-size: .78rem; color: var(--tenue); text-transform: capitalize; }
+    .cal-cab b { font-size: 1.15rem; }
+    .cal-col.hoy .cal-cab b { background: var(--marca); color: #fff; border-radius: 999px; padding: 0 9px; }
+    .cal-col.hoy { background: #f9fdfb; }
+    .cal-cuerpo { position: relative; }
+    .cal-linea { position: absolute; left: 0; right: 0; border-top: 1px solid #edf0f4; }
+    .cal-ahora { position: absolute; left: 0; right: 0; border-top: 2px solid var(--rojo); z-index: 1; }
+    .cal-turno {
+      min-height: 22px; position: absolute; padding: 3px 6px; text-align: left; overflow: hidden; z-index: 1;
+      background: var(--ambar-suave); color: #6b4a0c; border: 1px solid #ecd49a;
+      border-left: 4px solid var(--ambar); border-radius: 6px; font-size: .8rem; font-weight: 400; line-height: 1.2;
+    }
+    .cal-turno:hover { filter: brightness(.97); background: var(--ambar-suave); border-color: #ecd49a; border-left-color: var(--ambar); }
+    .cal-turno small { display: block; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-turno.confirmado { background: var(--marca-suave); color: #0b4a37; border-color: #bfe0d3; border-left-color: var(--marca); }
+    .cal-turno.asistio { background: #e6eefb; color: #1b3f78; border-color: #c4d5f1; border-left-color: var(--azul); }
+    .cal-turno.cancelado, .cal-turno.ausente { background: #f1f3f6; color: var(--tenue); border-color: var(--linea); border-left-color: #9aa6b2; text-decoration: line-through; }
+    .cal-vacio { position: absolute; top: 80px; left: 52px; right: 0; text-align: center; }
+    .detalle-turno { margin-top: 14px; display: grid; gap: 8px; }
+    .detalle-turno p { margin: 0; }
+
+    /* Clientes */
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .chip { background: #fff; color: var(--tinta); border-color: var(--linea); border-radius: 999px; padding: 6px 12px; font-weight: 500; }
+    .chip:hover { background: var(--marca-suave); border-color: var(--marca); }
+    .chip.activo { background: var(--marca); color: #fff; border-color: var(--marca); }
+    .chip .n { margin-left: 6px; font-size: .8rem; opacity: .75; }
+    .cliente-fila {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+      text-align: left; background: var(--papel); color: inherit; border: 1px solid var(--linea);
+      border-radius: var(--radio); padding: 10px 14px; margin-bottom: 8px; font-weight: 400; flex-wrap: wrap;
+    }
+    .cliente-fila:hover { background: #f6f8fa; border-color: var(--linea); }
+    .cf-nom small { color: var(--tenue); display: block; }
+    .cf-datos { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill { background: #eceff3; color: var(--tenue); font-size: .8rem; font-weight: 550; padding: 2px 10px; border-radius: 999px; }
+    .pill.mal { background: var(--rojo-suave); color: var(--rojo); }
+    .pill.ok { background: var(--marca-suave); color: var(--marca); }
+
+    nav { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    nav button { white-space: nowrap; }
+    @media (max-width: 700px) {
+      .chats { grid-template-columns: 1fr; height: calc(100vh - 190px); }
+      .chats .chats-detalle { display: none; }
+      .chats.abierto .chats-lista { display: none; }
+      .chats.abierto .chats-detalle { display: flex; }
+      .atras { display: inline-block; }
+      .msg { max-width: 88%; }
+      .barra label.inline { margin-left: 0; }
+      .hist { grid-template-columns: 90px 1fr auto; }
+    }
+
+
     @media (max-width: 560px) {
       .turno { grid-template-columns: 1fr auto; }
       .hora { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
@@ -202,7 +336,8 @@
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import {
       getFirestore, collection, doc, getDoc, getDocs, addDoc, setDoc,
-      updateDoc, deleteDoc, query, where, onSnapshot, Timestamp,
+      updateDoc, deleteDoc, query, where, orderBy, limit, onSnapshot,
+      Timestamp,
       serverTimestamp,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import {
@@ -221,6 +356,7 @@
     let emp = null;
     let esSuper = false;
     let unsub = null;
+    let irA = () => {}; // navega a una solapa del panel de la empresa
     const cacheClientes = new Map();
 
     // Vocabulario del rubro (guardado en la empresa al darla de alta).
@@ -271,7 +407,7 @@
     const nombreDe = async (id) => {
       if (!cacheClientes.has(id)) {
         const p = await getDoc(doc(db, `empresas/${eid}/clientes/${id}`));
-        cacheClientes.set(id, p.exists() ? p.data().nombre : "Cliente");
+        cacheClientes.set(id, p.exists() ? p.data().nombre || null : null);
       }
       return cacheClientes.get(id);
     };
@@ -544,7 +680,7 @@
           const nombres = await Promise.all(
               items.map((t) => nombreDe(t.clienteId)));
           lista.replaceChildren(...(items.length ?
-            items.map((t, i) => tarjetaTurno(t, nombres[i])) :
+            items.map((t, i) => tarjetaTurno(t, nombres[i] || "Cliente")) :
             [h("p", {class: "vacio"}, `No hay ${et().turno.p} para este día.`)]));
         }, (err) => lista.replaceChildren(
             h("p", {class: "error"}, "No se pudo leer la agenda: " + err.message)));
@@ -799,11 +935,571 @@
       }
     };
 
+    /* ---------- Ficha del cliente ---------- */
+    const fmtFecha = (ts) => ts.toDate().toLocaleDateString("es-AR", {
+      day: "2-digit", month: "2-digit", timeZone: emp.zonaHoraria,
+    });
+    const fmtFechaHora = (ts) => `${fmtFecha(ts)} ${hora(ts)}`;
+    const nombreOTel = (nombre, tel) => nombre || `+${tel}`;
+
+    const fichaCliente = async (tel, alChat) => {
+      const caja = h("div", {class: "card ficha"},
+          h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const [c, ts] = await Promise.all([
+          getDoc(doc(db, `empresas/${eid}/clientes/${tel}`)),
+          getDocs(query(col("turnos"), where("clienteId", "==", tel))),
+        ]);
+        const datos = c.exists() ? c.data() : {};
+        const turnos = ts.docs.map((d) => ({id: d.id, ...d.data()}))
+            .sort((a, b) => b.inicio.toMillis() - a.inicio.toMillis());
+        const cuenta = (e) => turnos.filter((t) => t.estado === e).length;
+
+        const nombre = h("input", {value: datos.nombre || "", maxlength: 60});
+        const notas = h("textarea", {rows: 3, maxlength: 500,
+          placeholder: "Notas internas (no las ve el cliente)"}, datos.notas || "");
+        const msg = h("span", {role: "status"});
+        const puedeEditar = c.exists();
+
+        caja.replaceChildren(
+            h("div", {class: "ficha-cab"},
+                h("div", {},
+                    h("strong", {}, nombreOTel(datos.nombre, tel)),
+                    h("small", {}, `+${tel}`)),
+                alChat ? h("button", {class: "sec", onclick: () => alChat(tel)},
+                    "Abrir chat") : []),
+            h("div", {class: "resumen"},
+                h("span", {class: "dato"}, h("b", {}, turnos.length),
+                    ` ${et().turno.p}`),
+                h("span", {class: "dato"}, h("b", {}, cuenta("asistio")),
+                    " asistió"),
+                h("span", {class: "dato" + (cuenta("cancelado") >= 2 ? " alerta" : "")},
+                    h("b", {}, cuenta("cancelado")), " canceló"),
+                h("span", {class: "dato" + (cuenta("ausente") ? " alerta" : "")},
+                    h("b", {}, cuenta("ausente")), " no vino")),
+            ...(puedeEditar ? [
+              h("label", {}, "Nombre", nombre),
+              h("label", {}, "Notas", notas),
+              h("div", {class: "acciones"},
+                  h("button", {onclick: async () => {
+                    if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                    try {
+                      await updateDoc(c.ref, {
+                        nombre: nombre.value.trim(), notas: notas.value.trim(),
+                      });
+                      cacheClientes.delete(tel);
+                      aviso(msg, "Guardado ✓", true);
+                    } catch (e) {
+                      aviso(msg, "No se pudo guardar: " + e.message);
+                    }
+                  }}, "Guardar"), msg),
+            ] : [h("p", {class: "nota"},
+                `Todavía no cargó su nombre en el bot.`)]),
+            h("h2", {}, `Historial de ${et().turno.p}`),
+            turnos.length ? h("div", {class: "historial"}, turnos.slice(0, 15).map(
+                (t) => h("div", {class: `hist ${t.estado}`},
+                    h("span", {class: "hf"}, fmtFechaHora(t.inicio)),
+                    h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
+                    h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado)))) :
+              h("p", {class: "nota"}, `Todavía no tiene ${et().turno.p}.`));
+      } catch (e) {
+        caja.replaceChildren(h("p", {class: "error"},
+            "No se pudo cargar la ficha: " + e.message));
+      }
+      return caja;
+    };
+
+    /* ---------- Chats (bandeja) ---------- */
+    const VENTANA_MS = 24 * 60 * 60 * 1000;
+
+    const burbuja = (m) => h("div", {class: `msg ${m.dir === "in" ? "in" : "out"} ${m.origen}`},
+        h("div", {class: "txt"}, m.texto),
+        h("small", {}, [
+          m.origen === "bot" ? "Bot" : m.origen === "agente" ? (m.autor || "Equipo") : "",
+          m.ts ? fmtFechaHora(m.ts) : "",
+        ].filter(Boolean).join(" · ")));
+
+    const vistaChats = (el, abrirTel) => {
+      let tel = abrirTel || null;
+      let unsubMsgs = null;
+      let convs = [];
+      const lista = h("div", {class: "chats-lista"});
+      const detalle = h("div", {class: "chats-detalle"});
+      const raiz = h("div", {class: "chats" + (tel ? " abierto" : "")}, lista, detalle);
+
+      const pintarVacio = () => detalle.replaceChildren(
+          h("p", {class: "vacio"}, "Elegí una conversación de la lista."));
+
+      const pintarLista = async () => {
+        const nombres = await Promise.all(convs.map((c) => nombreDe(c.id)));
+        lista.replaceChildren(...(convs.length ? convs.map((c, i) =>
+          h("button", {
+            class: "chat-item" + (c.id === tel ? " activo" : ""),
+            onclick: () => abrir(c.id),
+          },
+          h("div", {class: "ci-cab"},
+              h("strong", {}, nombreOTel(nombres[i], c.id)),
+              c.ultimoAt ? h("small", {}, fmtFecha(c.ultimoAt)) : []),
+          h("div", {class: "ci-pie"},
+              h("span", {class: "ci-txt"}, c.ultimoTexto || ""),
+              c.noLeidos > 0 ? h("span", {class: "nl"}, String(c.noLeidos)) : [],
+              c.derivada ? h("span", {class: "tag"}, "Persona") : []))) :
+          [h("p", {class: "vacio"}, "Todavía no hay conversaciones.")]));
+      };
+
+      const abrir = async (id) => {
+        tel = id;
+        raiz.classList.add("abierto");
+        pintarLista();
+        unsubMsgs?.();
+        const c = convs.find((x) => x.id === id) || {};
+        if (c.noLeidos > 0) {
+          updateDoc(doc(db, `empresas/${eid}/conversaciones/${id}`), {noLeidos: 0})
+              .catch(() => {});
+        }
+        const nombre = await nombreDe(id);
+        const msgs = h("div", {class: "msgs", tabindex: 0});
+        const texto = h("textarea", {rows: 2, maxlength: 1000,
+          placeholder: "Escribí un mensaje…"});
+        const aviso24 = h("p", {class: "nota"});
+        const err = h("p", {role: "alert"});
+        const enviar = h("button", {}, "Enviar");
+        const toggle = h("button", {class: "sec"});
+        const ficha = h("div", {class: "ficha-lado"});
+        const atras = h("button", {class: "sec atras", onclick: () => {
+          raiz.classList.remove("abierto");
+          tel = null;
+          pintarLista();
+        }}, "← Chats");
+
+        const refrescarEstado = () => {
+          const cc = convs.find((x) => x.id === id) || {};
+          const dentro = cc.ultimoEntranteAt &&
+            Date.now() - cc.ultimoEntranteAt.toMillis() < VENTANA_MS;
+          texto.disabled = enviar.disabled = !dentro;
+          aviso24.textContent = dentro ? "" :
+            "Pasaron más de 24 horas desde el último mensaje del cliente: " +
+            "WhatsApp solo deja responder cuando él escribe.";
+          toggle.textContent = cc.derivada ? "Devolver al bot" : "Tomar el chat";
+          toggle.title = cc.derivada ? "Atiende una persona" : "Atiende el bot";
+        };
+        toggle.addEventListener("click", async () => {
+          const cc = convs.find((x) => x.id === id) || {};
+          try {
+            await updateDoc(doc(db, `empresas/${eid}/conversaciones/${id}`),
+                {derivada: !cc.derivada});
+          } catch (e) {
+            aviso(err, "No se pudo cambiar: " + e.message);
+          }
+        });
+        const mandar = async () => {
+          const t = texto.value.trim();
+          if (!t) return;
+          enviar.disabled = true;
+          err.textContent = "";
+          try {
+            await httpsCallable(fns, "enviarMensaje")({
+              empresaId: eid, telefono: id, texto: t,
+            });
+            texto.value = "";
+          } catch (e) {
+            aviso(err, e.message || "No se pudo enviar.");
+          } finally {
+            refrescarEstado();
+          }
+        };
+        enviar.addEventListener("click", mandar);
+        texto.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            mandar();
+          }
+        });
+
+        detalle.replaceChildren(
+            h("div", {class: "chat-cab"}, atras,
+                h("div", {class: "cc-nombre"},
+                    h("strong", {}, nombreOTel(nombre, id)),
+                    h("small", {}, `+${id}`)),
+                toggle,
+                h("button", {class: "sec", onclick: async () => {
+                  ficha.replaceChildren(await fichaCliente(id));
+                  ficha.classList.toggle("visible");
+                  if (!ficha.classList.contains("visible")) ficha.replaceChildren();
+                }}, "Ficha")),
+            ficha, msgs,
+            h("div", {class: "composer"}, aviso24, texto,
+                h("div", {class: "acciones"}, enviar), err));
+        refrescarEstado();
+
+        unsubMsgs = onSnapshot(
+            query(collection(db, `empresas/${eid}/conversaciones/${id}/mensajes`),
+                orderBy("ts", "desc"), limit(100)),
+            (snap) => {
+              const ms = snap.docs.map((d) => d.data()).reverse();
+              msgs.replaceChildren(...(ms.length ? ms.map(burbuja) :
+                [h("p", {class: "vacio"}, "Sin mensajes todavía.")]));
+              msgs.scrollTop = msgs.scrollHeight;
+            });
+        el.estadoChat = refrescarEstado;
+      };
+
+      const alActualizar = (snap) => {
+        convs = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+        pintarLista();
+        if (tel) {
+          el.estadoChat?.();
+          const c = convs.find((x) => x.id === tel);
+          if (c?.noLeidos > 0) {
+            updateDoc(doc(db, `empresas/${eid}/conversaciones/${tel}`),
+                {noLeidos: 0}).catch(() => {});
+          }
+        }
+      };
+
+      el.replaceChildren(raiz);
+      pintarVacio();
+      const unsubLista = onSnapshot(
+          query(col("conversaciones"), orderBy("ultimoAt", "desc"), limit(60)),
+          (snap) => {
+            const primera = convs.length === 0;
+            alActualizar(snap);
+            if (primera && tel) abrir(tel);
+          },
+          (e) => lista.replaceChildren(h("p", {class: "error"},
+              "No se pudieron cargar los chats: " + e.message)));
+      unsub = () => {
+        unsubLista();
+        unsubMsgs?.();
+      };
+    };
+
+    /* ---------- Calendario ---------- */
+    const PX_HORA = 52;
+    const claveDia = (ts) => ts.toDate().toLocaleDateString("en-CA",
+        {timeZone: emp.zonaHoraria});
+    const minutosDelDia = (ts) => {
+      const [hh, mm] = hora(ts).split(":").map(Number);
+      return (hh % 24) * 60 + mm;
+    };
+    const lunesDe = (d) => {
+      const x = new Date(d);
+      x.setHours(0, 0, 0, 0);
+      x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+      return x;
+    };
+    const NOMBRE_DIA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+    // Reparte en carriles los turnos que se pisan (distintos profesionales).
+    const carriles = (items) => {
+      const orden = [...items].sort((a, b) => a.ini - b.ini || a.fin - b.fin);
+      const fines = [];
+      orden.forEach((t) => {
+        let i = fines.findIndex((f) => f <= t.ini);
+        if (i < 0) i = fines.length;
+        fines[i] = t.fin;
+        t.carril = i;
+      });
+      orden.forEach((t) => {
+        t.carriles = Math.max(...orden
+            .filter((o) => o.ini < t.fin && o.fin > t.ini)
+            .map((o) => o.carril + 1));
+      });
+      return orden;
+    };
+
+    const vistaCalendario = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      let modo = window.innerWidth < 700 ? "dia" : "semana";
+      let ref = new Date();
+      let prof = "";
+      let cancelados = false;
+      let turnos = [];
+      let unsubCal = null;
+
+      const profs = await getDocs(col("profesionales"));
+      const selProf = h("select", {}, h("option", {value: ""}, "Todos"),
+          profs.docs.map((d) => h("option", {value: d.id}, d.data().nombre)));
+      const chkCanc = h("input", {type: "checkbox"});
+      const titulo = h("strong", {class: "cal-titulo"});
+      const grilla = h("div", {class: "cal-grilla"});
+      const detalle = h("div", {});
+      const btnModo = h("button", {class: "sec"});
+
+      const dias = () => {
+        if (modo === "dia") return [new Date(ref)];
+        const l = lunesDe(ref);
+        return Array.from({length: 7}, (_, i) => {
+          const d = new Date(l);
+          d.setDate(l.getDate() + i);
+          return d;
+        });
+      };
+
+      const pintar = async () => {
+        const ds = dias();
+        const claves = ds.map(iso);
+        const visibles = turnos.filter((t) =>
+          (cancelados || !["cancelado"].includes(t.estado)) &&
+          (!prof || t.profesionalId === prof));
+        const nombres = await Promise.all(
+            visibles.map((t) => nombreDe(t.clienteId)));
+        const filas = visibles.map((t, i) => ({
+          t, nombre: nombres[i], dia: claveDia(t.inicio),
+          ini: minutosDelDia(t.inicio),
+          fin: minutosDelDia(t.inicio) + Math.max(15,
+              (t.fin.toMillis() - t.inicio.toMillis()) / 60000),
+        })).filter((f) => claves.includes(f.dia));
+
+        const desde = Math.min(8 * 60, ...filas.map((f) => f.ini));
+        const hasta = Math.max(20 * 60, ...filas.map((f) => f.fin));
+        const h0 = Math.floor(desde / 60);
+        const h1 = Math.ceil(hasta / 60);
+        const alto = (h1 - h0) * PX_HORA;
+        const hoy = iso(new Date());
+
+        grilla.classList.toggle("dia", modo === "dia");
+        titulo.textContent = modo === "dia" ?
+          cap(ds[0].toLocaleDateString("es-AR",
+              {weekday: "long", day: "numeric", month: "long"})) :
+          `${ds[0].toLocaleDateString("es-AR", {day: "numeric", month: "short"})}` +
+          ` – ${ds[6].toLocaleDateString("es-AR", {day: "numeric", month: "short"})}`;
+        btnModo.textContent = modo === "dia" ? "Ver semana" : "Ver día";
+
+        const horas = h("div", {class: "cal-horas", style: `height:${alto}px`},
+            Array.from({length: h1 - h0}, (_, i) =>
+              h("div", {class: "cal-hora", style: `top:${i * PX_HORA}px`},
+                  `${String(h0 + i).padStart(2, "0")}:00`)));
+
+        const cols = ds.map((d) => {
+          const k = iso(d);
+          const delDia = carriles(filas.filter((f) => f.dia === k));
+          const ahora = new Date();
+          const minAhora = minutosDelDia(Timestamp.fromDate(ahora));
+          return h("div", {class: "cal-col" + (k === hoy ? " hoy" : "")},
+              h("div", {class: "cal-cab"},
+                  h("span", {}, NOMBRE_DIA[d.getDay()]),
+                  h("b", {}, String(d.getDate()))),
+              h("div", {class: "cal-cuerpo", style: `height:${alto}px`},
+                  Array.from({length: h1 - h0}, (_, i) =>
+                    h("div", {class: "cal-linea", style: `top:${i * PX_HORA}px`})),
+                  k === hoy && minAhora >= h0 * 60 && minAhora <= h1 * 60 ?
+                    h("div", {class: "cal-ahora",
+                      style: `top:${(minAhora - h0 * 60) / 60 * PX_HORA}px`}) : [],
+                  delDia.map((f) => h("button", {
+                    class: `cal-turno ${f.t.estado}`,
+                    style: `top:${(f.ini - h0 * 60) / 60 * PX_HORA}px;` +
+                      `height:${(f.fin - f.ini) / 60 * PX_HORA - 2}px;` +
+                      `left:${f.carril / f.carriles * 100}%;` +
+                      `width:${100 / f.carriles}%`,
+                    onclick: () => abrirDetalle(f.t, f.nombre),
+                  }, h("b", {}, hora(f.t.inicio)), ` ${nombreOTel(f.nombre, f.t.clienteId)}`,
+                  h("small", {}, f.t.servicioNombre)))));
+        });
+        grilla.replaceChildren(
+            h("div", {class: "cal-eje"}, h("div", {class: "cal-cab"}), horas),
+            ...cols);
+        if (!filas.length) {
+          grilla.append(h("p", {class: "nota cal-vacio"},
+              `No hay ${et().turno.p} en este período.`));
+        }
+      };
+
+      const abrirDetalle = (t, nombre) => {
+        detalle.replaceChildren(h("div", {class: "card detalle-turno"},
+            h("div", {class: "ficha-cab"},
+                h("div", {},
+                    h("strong", {}, nombreOTel(nombre, t.clienteId)),
+                    h("small", {}, `+${t.clienteId}`)),
+                h("span", {class: `badge est-${t.estado}`},
+                    ETIQUETA[t.estado] || t.estado)),
+            h("p", {}, `${fmtFechaHora(t.inicio)} a ${hora(t.fin)} · ` +
+              `${t.servicioNombre} · ${t.profesionalNombre}`),
+            h("div", {class: "acciones"},
+                (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
+                  h("button", {
+                    class: peligro ? "peligro" : "sec",
+                    onclick: async () => {
+                      await cambiarEstado(t, estado);
+                      detalle.replaceChildren();
+                    },
+                  }, texto)),
+                h("button", {class: "sec", onclick: () => irA("chats", t.clienteId)},
+                    "Abrir chat"),
+                h("button", {class: "sec", onclick: async () => {
+                  detalle.replaceChildren(await fichaCliente(t.clienteId,
+                      (tel) => irA("chats", tel)));
+                }}, "Ver ficha"),
+                h("button", {class: "link", onclick: () => detalle.replaceChildren()},
+                    "Cerrar"))));
+        detalle.scrollIntoView({behavior: "smooth", block: "nearest"});
+      };
+
+      const cargar = () => {
+        unsubCal?.();
+        const ds = dias();
+        const ini = new Date(ds[0]);
+        ini.setDate(ini.getDate() - 1);
+        const fin = new Date(ds[ds.length - 1]);
+        fin.setDate(fin.getDate() + 2);
+        unsubCal = onSnapshot(query(col("turnos"),
+            where("inicio", ">=", Timestamp.fromDate(ini)),
+            where("inicio", "<", Timestamp.fromDate(fin))), (snap) => {
+          turnos = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+          pintar();
+        }, (e) => grilla.replaceChildren(h("p", {class: "error"},
+            "No se pudo leer el calendario: " + e.message)));
+        unsub = unsubCal;
+      };
+
+      const mover = (n) => {
+        ref.setDate(ref.getDate() + n * (modo === "dia" ? 1 : 7));
+        cargar();
+      };
+      selProf.addEventListener("change", () => { prof = selProf.value; pintar(); });
+      chkCanc.addEventListener("change", () => { cancelados = chkCanc.checked; pintar(); });
+      btnModo.addEventListener("click", () => {
+        modo = modo === "dia" ? "semana" : "dia";
+        cargar();
+      });
+
+      el.replaceChildren(
+          h("div", {class: "barra"},
+              h("button", {class: "sec", onclick: () => mover(-1), "aria-label": "Anterior"}, "◀"),
+              h("button", {class: "sec", onclick: () => { ref = new Date(); cargar(); }}, "Hoy"),
+              h("button", {class: "sec", onclick: () => mover(1), "aria-label": "Siguiente"}, "▶"),
+              titulo, btnModo,
+              h("label", {class: "inline"}, `${cap(et().profesional.s)}`, selProf),
+              h("label", {class: "chk"}, chkCanc, "Ver cancelados")),
+          h("div", {class: "cal-marco"}, grilla), detalle);
+      cargar();
+    };
+
+    /* ---------- Clientes y grupos ---------- */
+    const DIA_MS = 24 * 60 * 60 * 1000;
+
+    const analizar = (turnos, clientes) => {
+      const ahora = Date.now();
+      const m = new Map();
+      const get = (tel) => {
+        if (!m.has(tel)) {
+          m.set(tel, {tel, nombre: null, creado: null, turnos: [],
+            cancel: 0, ausente: 0, hechos: 0, ultimo: 0, proximo: 0});
+        }
+        return m.get(tel);
+      };
+      clientes.forEach((c) => {
+        const x = get(c.id);
+        x.nombre = c.nombre || null;
+        x.creado = c.consentimientoAt?.toMillis?.() || null;
+      });
+      turnos.forEach((t) => {
+        const x = get(t.clienteId);
+        const ini = t.inicio.toMillis();
+        x.turnos.push(t);
+        if (t.estado === "cancelado") x.cancel++;
+        else if (t.estado === "ausente") x.ausente++;
+        else if (ini > ahora) x.proximo = x.proximo ? Math.min(x.proximo, ini) : ini;
+        else {
+          x.hechos++;
+          x.ultimo = Math.max(x.ultimo, ini);
+        }
+      });
+      return [...m.values()];
+    };
+
+    const GRUPOS = () => [
+      ["todos", "Todos", "Todos los contactos.", () => true],
+      ["canceladores", "Cancelan mucho",
+        `Cancelaron 2 o más ${et().turno.p}.`, (x) => x.cancel >= 2],
+      ["ausentes", "No vinieron",
+        `Faltaron al menos a un ${et().turno.s} sin avisar.`, (x) => x.ausente >= 1],
+      ["frecuentes", "Frecuentes",
+        `Tuvieron 3 o más ${et().turno.p}.`, (x) => x.hechos >= 3],
+      ["proximos", "Con próximo",
+        `Tienen ${et().turno.s} agendado.`, (x) => x.proximo > 0],
+      ["inactivos", "Inactivos",
+        "Vinieron alguna vez, pasaron más de 60 días y no tienen nada agendado.",
+        (x) => x.hechos > 0 && !x.proximo && Date.now() - x.ultimo > 60 * DIA_MS],
+      ["nuevos", "Nuevos",
+        "Primer contacto en los últimos 14 días.",
+        (x) => (x.creado || x.turnos[0]?.creadoAt?.toMillis?.() || 0) >
+          Date.now() - 14 * DIA_MS],
+    ];
+
+    const vistaClientes = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const [ts, cs] = await Promise.all([
+          getDocs(col("turnos")), getDocs(col("clientes")),
+        ]);
+        const todos = analizar(
+            ts.docs.map((d) => ({id: d.id, ...d.data()})),
+            cs.docs.map((d) => ({id: d.id, ...d.data()})));
+        const grupos = GRUPOS();
+        let activo = "todos";
+        let texto = "";
+
+        const chips = h("div", {class: "chips"});
+        const explica = h("p", {class: "nota"});
+        const lista = h("div", {});
+        const ficha = h("div", {});
+        const buscar = h("input", {type: "search",
+          placeholder: "Buscar por nombre o teléfono"});
+
+        const fmtUlt = (ms) => new Date(ms).toLocaleDateString("es-AR",
+            {day: "2-digit", month: "2-digit", year: "2-digit"});
+
+        const pintar = () => {
+          chips.replaceChildren(...grupos.map(([id, nombre, , f]) =>
+            h("button", {
+              class: "chip" + (id === activo ? " activo" : ""),
+              onclick: () => { activo = id; pintar(); },
+            }, nombre, h("span", {class: "n"}, String(todos.filter(f).length)))));
+          const g = grupos.find((x) => x[0] === activo);
+          explica.textContent = g[2];
+          const q = texto.toLowerCase();
+          const items = todos.filter(g[3])
+              .filter((x) => !q || (x.nombre || "").toLowerCase().includes(q) ||
+                x.tel.includes(q))
+              .sort((a, b) => activo === "canceladores" ?
+                b.cancel - a.cancel : activo === "ausentes" ?
+                b.ausente - a.ausente :
+                (b.ultimo || b.proximo || 0) - (a.ultimo || a.proximo || 0));
+          lista.replaceChildren(...(items.length ? items.map((x) =>
+            h("button", {class: "cliente-fila", onclick: async () => {
+              ficha.replaceChildren(await fichaCliente(x.tel,
+                  (tel) => irA("chats", tel)));
+              ficha.scrollIntoView({behavior: "smooth", block: "nearest"});
+            }},
+            h("div", {class: "cf-nom"}, h("strong", {}, nombreOTel(x.nombre, x.tel)),
+                h("small", {}, `+${x.tel}`)),
+            h("div", {class: "cf-datos"},
+                x.cancel ? h("span", {class: "pill mal"}, `${x.cancel} canceló`) : [],
+                x.ausente ? h("span", {class: "pill mal"}, `${x.ausente} no vino`) : [],
+                x.hechos ? h("span", {class: "pill"}, `${x.hechos} ${et().turno.p}`) : [],
+                x.proximo ? h("span", {class: "pill ok"}, `Próximo ${fmtUlt(x.proximo)}`) :
+                  x.ultimo ? h("span", {class: "pill"}, `Última vez ${fmtUlt(x.ultimo)}`) : [])
+            )) : [h("p", {class: "vacio"}, "No hay nadie en este grupo.")]));
+        };
+        buscar.addEventListener("input", () => { texto = buscar.value.trim(); pintar(); });
+
+        el.replaceChildren(
+            h("h2", {}, cap(et().cliente.p)), buscar, chips, explica, lista, ficha);
+        pintar();
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
     /* ---------- Estructura del panel de una empresa ---------- */
     const vistaPanel = () => {
       $app.replaceChildren();
       const secciones = [
         ["agenda", "Agenda", vistaAgenda],
+        ["calendario", "Calendario", vistaCalendario],
+        ["chats", "Chats", vistaChats],
+        ["clientes", cap(et().cliente.p), vistaClientes],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];
@@ -811,13 +1507,15 @@
 
       const contenido = h("div", {});
       const nav = h("nav", {});
-      const abrir = (id) => {
+      const abrir = (id, arg) => {
         unsub?.();
         unsub = null;
+        $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
-        secciones.find((s) => s[0] === id)[2](contenido);
+        secciones.find((s) => s[0] === id)[2](contenido, arg);
       };
+      irA = abrir;
       secciones.forEach(([id, texto]) => nav.append(
           h("button", {"data-id": id, onclick: () => abrir(id)}, texto)));
 
