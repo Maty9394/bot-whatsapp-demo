@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Panel del consultorio</title>
+  <title>Panel de gestión</title>
   <style>
     :root {
       --bg: #f4f6f8; --card: #fff; --txt: #1d2733; --muted: #64748b;
@@ -24,11 +24,12 @@
       border-radius: 12px; padding: 16px;
     }
     .login { max-width: 360px; margin: 12vh auto 0; display: grid; gap: 10px; }
-    input {
+    input, select {
       font: inherit; padding: 10px 12px; border: 1px solid var(--line);
       border-radius: 8px; background: #fff; min-width: 0;
     }
-    input:focus-visible, button:focus-visible {
+    input[type=checkbox] { width: 18px; height: 18px; padding: 0; }
+    input:focus-visible, button:focus-visible, select:focus-visible {
       outline: 2px solid var(--brand); outline-offset: 2px;
     }
     button {
@@ -36,18 +37,24 @@
       border: 1px solid var(--brand); background: var(--brand); color: #fff;
     }
     button:hover { background: var(--brand-d); }
+    button:disabled { opacity: .6; cursor: default; }
     button.sec { background: #fff; color: var(--brand); }
     button.sec:hover { background: #f0fdfa; }
     button.peligro { background: #fff; color: var(--bad); border-color: var(--bad); }
     button.peligro:hover { background: #fef2f2; }
+    button.link {
+      background: none; border: none; color: var(--brand);
+      padding: 4px; text-decoration: underline; justify-self: start;
+    }
     .error { color: var(--bad); margin: 0; }
-    .ok { color: var(--brand); font-size: .9rem; }
+    .ok { color: var(--brand); font-size: .9rem; margin: 0; }
     .nota, .vacio { color: var(--muted); }
     header.top {
       display: flex; justify-content: space-between; align-items: center;
       gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
     }
     header.top small { color: var(--muted); }
+    header.top .acc { display: flex; gap: 8px; flex-wrap: wrap; }
     nav { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
     nav button { background: #fff; color: var(--txt); border-color: var(--line); }
     nav button.activo { background: var(--brand); color: #fff; border-color: var(--brand); }
@@ -67,22 +74,50 @@
     .datos span { color: var(--muted); font-size: .92rem; }
     .badge {
       font-size: .8rem; padding: 3px 9px; border-radius: 999px;
-      background: #f1f5f9; justify-self: end;
+      background: #f1f5f9; justify-self: end; white-space: nowrap;
     }
+    .badge.pausada { background: #fef3c7; color: var(--warn); }
     .acciones { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
     .fila {
       background: var(--card); border: 1px solid var(--line);
       border-radius: 10px; padding: 12px; margin-bottom: 10px;
       display: flex; gap: 10px; align-items: end; flex-wrap: wrap;
     }
-    .fila label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+    .fila label, .form label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
     .fila label.ancho { flex: 1 1 220px; }
     .fila input[type=number] { width: 120px; }
     .fila.check { align-items: center; justify-content: space-between; }
-    .fila.check label { display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem; }
+    .fila.check label {
+      display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem;
+    }
+    .form { display: grid; gap: 10px; margin-top: 16px; }
+    .form .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label.chk, .chk {
+      display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem;
+    }
+    .emp { display: grid; gap: 10px; margin-bottom: 10px; }
+    .emp .cab { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .emp .cab small { color: var(--muted); display: block; }
+    .emp .num { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+    .emp .num label { flex: 1 1 220px; display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+    .emp .acciones { grid-column: auto; }
+    .prof { display: grid; gap: 12px; margin-bottom: 12px; }
+    .prof .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .prof label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+    .prof label.chk { display: flex; font-size: 1rem; }
+    .servs { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+    .dias { display: grid; gap: 6px; margin-top: 6px; }
+    .dia {
+      display: grid; grid-template-columns: 120px 110px 110px; gap: 8px;
+      align-items: center;
+    }
+    .prof .acciones { grid-column: auto; }
     @media (max-width: 560px) {
       .turno { grid-template-columns: 1fr auto; }
       .hora { grid-column: 1 / -1; }
+      .form .dos, .prof .dos { grid-template-columns: 1fr; }
+      .dia { grid-template-columns: 1fr 1fr; }
+      .dia .chk { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -93,26 +128,49 @@
     import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+      sendPasswordResetEmail,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc,
-      query, where, onSnapshot, Timestamp, serverTimestamp,
+      getFirestore, collection, doc, getDoc, getDocs, addDoc, setDoc,
+      updateDoc, deleteDoc, query, where, onSnapshot, Timestamp,
+      serverTimestamp,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import {
+      getFunctions, httpsCallable,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 
     // La configuracion la sirve Firebase Hosting en esta ruta reservada.
     const cfg = await (await fetch("/__/firebase/init.json")).json();
     const app = initializeApp(cfg);
     const auth = getAuth(app);
     const db = getFirestore(app);
+    const fns = getFunctions(app, "us-central1");
 
     const $app = document.getElementById("app");
-    let cid = null;
-    let cons = null;
+    let eid = null;
+    let emp = null;
+    let esSuper = false;
     let unsub = null;
-    const cachePacientes = new Map();
+    const cacheClientes = new Map();
+
+    // Vocabulario del rubro (guardado en la empresa al darla de alta).
+    const ETIQ_DEF = {
+      turno: {s: "turno", p: "turnos"},
+      profesional: {s: "profesional", p: "profesionales"},
+      servicio: {s: "servicio", p: "servicios"},
+      cliente: {s: "cliente", p: "clientes"},
+    };
+    const RUBROS = {
+      consultorio: ["Consultorio / salud", true],
+      peluqueria: ["Peluquería / estética", false],
+      gimnasio: ["Gimnasio / entrenamiento", false],
+      otro: ["Otro", false],
+    };
+    const et = () => ({...ETIQ_DEF, ...(emp?.etiquetas || {})});
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
     // Crea elementos del DOM. Todo texto va como texto, nunca como HTML,
-    // porque los nombres de pacientes los escriben terceros.
+    // porque los nombres de clientes los escriben terceros.
     const h = (tag, props = {}, ...kids) => {
       const el = document.createElement(tag);
       for (const [k, v] of Object.entries(props)) {
@@ -125,7 +183,7 @@
       return el;
     };
 
-    const col = (nombre) => collection(db, `consultorios/${cid}/${nombre}`);
+    const col = (nombre) => collection(db, `empresas/${eid}/${nombre}`);
     const iso = (d) => [
       d.getFullYear(),
       String(d.getMonth() + 1).padStart(2, "0"),
@@ -133,19 +191,28 @@
     ].join("-");
     const hora = (ts) => ts.toDate().toLocaleTimeString("es-AR", {
       hour: "2-digit", minute: "2-digit", hour12: false,
-      timeZone: cons.zonaHoraria,
+      timeZone: emp.zonaHoraria,
     });
+    const aviso = (el, texto, bien = false) => {
+      el.className = bien ? "ok" : "error";
+      el.textContent = texto;
+    };
 
     const nombreDe = async (id) => {
-      if (!cachePacientes.has(id)) {
-        const p = await getDoc(doc(db, `consultorios/${cid}/pacientes/${id}`));
-        cachePacientes.set(id, p.exists() ? p.data().nombre : "Paciente");
+      if (!cacheClientes.has(id)) {
+        const p = await getDoc(doc(db, `empresas/${eid}/clientes/${id}`));
+        cacheClientes.set(id, p.exists() ? p.data().nombre : "Cliente");
       }
-      return cachePacientes.get(id);
+      return cacheClientes.get(id);
     };
 
     /* ---------- Login ---------- */
-    const vistaLogin = (msg = "") => {
+    // El aviso se guarda aparte: al cerrar sesión Firebase vuelve a llamar a
+    // vistaLogin sin argumentos y lo borraría.
+    let avisoLogin = "";
+    const vistaLogin = () => {
+      const msg = avisoLogin;
+      avisoLogin = "";
       unsub?.();
       $app.replaceChildren();
       const email = h("input", {
@@ -157,6 +224,17 @@
         autocomplete: "current-password", required: true,
       });
       const error = h("p", {class: "error", role: "alert"}, msg);
+      const olvido = h("button", {
+        type: "button", class: "link",
+        onclick: async () => {
+          if (!email.value) return aviso(error, "Escribí tu email arriba.");
+          try {
+            await sendPasswordResetEmail(auth, email.value);
+          } catch (e) { /* misma respuesta para no revelar qué emails existen */ }
+          aviso(error, "Si el email está registrado, te enviamos un enlace " +
+            "para cambiar la contraseña.", true);
+        },
+      }, "¿Olvidaste tu contraseña?");
       const form = h("form", {
         class: "card login",
         onsubmit: async (e) => {
@@ -165,13 +243,160 @@
           try {
             await signInWithEmailAndPassword(auth, email.value, pass.value);
           } catch (err) {
-            error.textContent = "Email o contraseña incorrectos.";
+            aviso(error, "Email o contraseña incorrectos.");
           }
         },
       },
-      h("h1", {}, "Panel del consultorio"),
-      email, pass, h("button", {type: "submit"}, "Ingresar"), error);
+      h("h1", {}, "Panel de gestión"),
+      email, pass, h("button", {type: "submit"}, "Ingresar"), olvido, error);
       $app.append(form);
+    };
+
+    /* ---------- Superadmin: empresas ---------- */
+    const filaEmpresa = (d, phoneId, recargar) => {
+      const e = d.data();
+      const pausada = e.activa === false;
+      const num = h("input", {
+        inputmode: "numeric", placeholder: "ID del número de WhatsApp",
+        value: phoneId || "",
+      });
+      const msg = h("p", {role: "status"});
+      const guardarNum = h("button", {class: "sec", onclick: async () => {
+        const nuevo = num.value.trim();
+        if (!/^\d{5,20}$/.test(nuevo)) {
+          return aviso(msg, "El ID del número son solo dígitos.");
+        }
+        try {
+          const otro = await getDoc(doc(db, "numeros", nuevo));
+          if (otro.exists() && otro.data().empresaId &&
+              otro.data().empresaId !== d.id) {
+            return aviso(msg, "Ese número ya pertenece a otra empresa.");
+          }
+          await setDoc(doc(db, "numeros", nuevo), {empresaId: d.id});
+          if (phoneId && phoneId !== nuevo) {
+            await deleteDoc(doc(db, "numeros", phoneId));
+          }
+          phoneId = nuevo;
+          aviso(msg, "Número guardado ✓", true);
+        } catch (err) {
+          aviso(msg, "No se pudo guardar: " + err.message);
+        }
+      }}, "Guardar número");
+
+      return h("div", {class: "card emp"},
+          h("div", {class: "cab"},
+              h("div", {}, h("strong", {}, e.nombre), h("small", {}, d.id)),
+              h("span", {class: pausada ? "badge pausada" : "badge"},
+                  pausada ? "Pausada" : "Activa")),
+          h("div", {class: "num"},
+              h("label", {}, "Número de WhatsApp (Phone number ID)", num),
+              guardarNum),
+          h("div", {class: "acciones"},
+              h("button", {onclick: () => entrarEmpresa(d.id)}, "Abrir panel"),
+              h("button", {class: pausada ? "sec" : "peligro", onclick: async () => {
+                if (!pausada && !confirm(`¿Pausar ${e.nombre}? El bot deja de responder.`)) return;
+                try {
+                  await updateDoc(d.ref, {activa: pausada});
+                  recargar();
+                } catch (err) {
+                  aviso(msg, "No se pudo cambiar el estado: " + err.message);
+                }
+              }}, pausada ? "Activar" : "Pausar")),
+          msg);
+    };
+
+    const formNuevaEmpresa = (recargar) => {
+      const f = {
+        nombre: h("input", {required: true, maxlength: 80}),
+        direccion: h("input", {maxlength: 120}),
+        phoneId: h("input", {inputmode: "numeric"}),
+        email: h("input", {type: "email", required: true, autocomplete: "off"}),
+        password: h("input", {type: "text", minlength: 8, required: true, autocomplete: "off"}),
+        rubro: h("select", {}, Object.entries(RUBROS).map(([k, [n]]) =>
+          h("option", {value: k}, n))),
+        obras: h("input", {type: "checkbox"}),
+        ejemplos: h("input", {type: "checkbox", checked: true}),
+      };
+      f.rubro.value = "consultorio";
+      f.obras.checked = true;
+      f.rubro.addEventListener("change", () => {
+        f.obras.checked = RUBROS[f.rubro.value][1];
+      });
+      const msg = h("p", {role: "status"});
+      const boton = h("button", {type: "submit"}, "Crear empresa");
+      return h("form", {
+        class: "card form",
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          boton.disabled = true;
+          msg.textContent = "";
+          try {
+            const r = await httpsCallable(fns, "crearEmpresa")({
+              nombre: f.nombre.value, direccion: f.direccion.value,
+              phoneId: f.phoneId.value, email: f.email.value,
+              password: f.password.value, rubro: f.rubro.value,
+              obrasSociales: f.obras.checked,
+              ejemplos: f.ejemplos.checked,
+            });
+            aviso(msg, `Empresa creada (${r.data.empresaId}). Acceso: ` +
+              `${f.email.value}. Pasale la contraseña de forma segura.`, true);
+            ["nombre", "direccion", "phoneId", "email", "password"]
+                .forEach((k) => { f[k].value = ""; });
+            recargar();
+          } catch (err) {
+            aviso(msg, err.message || "No se pudo crear la empresa.");
+          } finally {
+            boton.disabled = false;
+          }
+        },
+      },
+      h("h2", {}, "Nueva empresa"),
+      h("div", {class: "dos"},
+          h("label", {}, "Nombre", f.nombre),
+          h("label", {}, "Dirección", f.direccion)),
+      h("label", {},
+          "ID del número de WhatsApp (opcional, se puede cargar después)",
+          f.phoneId),
+      h("div", {class: "dos"},
+          h("label", {}, "Email del administrador", f.email),
+          h("label", {}, "Contraseña inicial (mínimo 8)", f.password)),
+      h("label", {}, "Rubro (define cómo se llaman las cosas en el bot)",
+          f.rubro),
+      h("label", {class: "chk"}, f.obras, "Usa obras sociales"),
+      h("label", {class: "chk"}, f.ejemplos,
+          "Cargar servicios y profesional de ejemplo"),
+      boton, msg);
+    };
+
+    const vistaSuper = async () => {
+      unsub?.();
+      esSuper = true;
+      $app.replaceChildren();
+      const lista = h("div", {});
+      const recargar = async () => {
+        lista.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+        try {
+          const [es, ns] = await Promise.all([
+            getDocs(collection(db, "empresas")),
+            getDocs(collection(db, "numeros")),
+          ]);
+          const numDe = new Map();
+          ns.docs.forEach((n) => numDe.set(n.data().empresaId, n.id));
+          const filas = es.docs
+              .sort((a, b) => a.data().nombre.localeCompare(b.data().nombre))
+              .map((d) => filaEmpresa(d, numDe.get(d.id), recargar));
+          lista.replaceChildren(...(filas.length ? filas :
+            [h("p", {class: "vacio"}, "Todavía no hay empresas.")]));
+        } catch (e) {
+          lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+        }
+      };
+      $app.append(
+          h("header", {class: "top"},
+              h("div", {}, h("h1", {}, "Empresas"), h("small", {}, "Administración")),
+              h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir")),
+          lista, formNuevaEmpresa(recargar));
+      recargar();
     };
 
     /* ---------- Agenda ---------- */
@@ -189,7 +414,8 @@
 
     const cambiarEstado = async (t, estado) => {
       if (estado === "cancelado" &&
-          !confirm("¿Cancelar este turno? El paciente no recibe aviso automático.")) {
+          !confirm(`¿Cancelar ${et().turno.f ? "esta" : "este"} ${et().turno.s}? ` +
+            `${cap(et().cliente.s)} no recibe aviso automático.`)) {
         return;
       }
       const datos = {estado};
@@ -202,9 +428,9 @@
         datos.atendidoAt = serverTimestamp();
       }
       try {
-        await updateDoc(doc(db, `consultorios/${cid}/turnos/${t.id}`), datos);
+        await updateDoc(doc(db, `empresas/${eid}/turnos/${t.id}`), datos);
       } catch (e) {
-        alert("No se pudo actualizar el turno: " + e.message);
+        alert("No se pudo actualizar: " + e.message);
       }
     };
 
@@ -212,8 +438,8 @@
         h("div", {class: "hora"}, `${hora(t.inicio)} – ${hora(t.fin)}`),
         h("div", {class: "datos"},
             h("strong", {}, nombre),
-            h("span", {}, `${t.practicaNombre} · ${t.profesionalNombre}`),
-            h("span", {}, `Tel. +${t.pacienteId}`)),
+            h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
+            h("span", {}, `Tel. +${t.clienteId}`)),
         h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado),
         h("div", {class: "acciones"},
             (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
@@ -245,10 +471,10 @@
               .map((d) => ({id: d.id, ...d.data()}))
               .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis());
           const nombres = await Promise.all(
-              items.map((t) => nombreDe(t.pacienteId)));
+              items.map((t) => nombreDe(t.clienteId)));
           lista.replaceChildren(...(items.length ?
             items.map((t, i) => tarjetaTurno(t, nombres[i])) :
-            [h("p", {class: "vacio"}, "No hay turnos para este día.")]));
+            [h("p", {class: "vacio"}, `No hay ${et().turno.p} para este día.`)]));
         }, (err) => lista.replaceChildren(
             h("p", {class: "error"}, "No se pudo leer la agenda: " + err.message)));
       };
@@ -267,50 +493,187 @@
       cargar();
     };
 
-    /* ---------- Precios ---------- */
-    const filaPractica = (d) => {
-      const p = d.data();
-      const nombre = h("input", {value: p.nombre});
-      const dur = h("input", {type: "number", min: 5, step: 5, value: p.duracionMin});
-      const precio = h("input", {type: "number", min: 0, step: 500, value: p.precio});
-      const estado = h("span", {class: "ok", role: "status"});
-      const guardar = h("button", {onclick: async () => {
-        const datos = {
-          nombre: nombre.value.trim(),
-          duracionMin: Number(dur.value),
-          precio: Number(precio.value),
-        };
-        if (!datos.nombre || !(datos.duracionMin > 0) || !(datos.precio >= 0)) {
-          estado.className = "error";
-          estado.textContent = "Revisá nombre, duración y precio.";
-          return;
-        }
-        try {
-          await updateDoc(d.ref, datos);
-          estado.className = "ok";
-          estado.textContent = "Guardado ✓";
-        } catch (e) {
-          estado.className = "error";
-          estado.textContent = "No se pudo guardar: " + e.message;
-        }
-      }}, "Guardar");
-      return h("div", {class: "fila"},
-          h("label", {class: "ancho"}, "Práctica", nombre),
-          h("label", {}, "Duración (min)", dur),
-          h("label", {}, "Precio ($)", precio),
-          guardar, estado);
+    /* ---------- Servicios y precios ---------- */
+    const leerServicio = (nombre, dur, precio) => {
+      const datos = {
+        nombre: nombre.value.trim(),
+        duracionMin: Number(dur.value),
+        precio: Number(precio.value),
+      };
+      const valido = datos.nombre && datos.duracionMin > 0 && datos.precio >= 0;
+      return valido ? datos : null;
     };
 
-    const vistaPrecios = async (el) => {
+    const filaServicio = (d, recargar) => {
+      const s = d.data();
+      const nombre = h("input", {value: s.nombre});
+      const dur = h("input", {type: "number", min: 5, step: 5, value: s.duracionMin});
+      const precio = h("input", {type: "number", min: 0, step: 500, value: s.precio});
+      const msg = h("span", {role: "status"});
+      return h("div", {class: "fila"},
+          h("label", {class: "ancho"}, "Servicio", nombre),
+          h("label", {}, "Duración (min)", dur),
+          h("label", {}, "Precio ($)", precio),
+          h("button", {onclick: async () => {
+            const datos = leerServicio(nombre, dur, precio);
+            if (!datos) return aviso(msg, "Revisá nombre, duración y precio.");
+            try {
+              await updateDoc(d.ref, datos);
+              aviso(msg, "Guardado ✓", true);
+            } catch (e) {
+              aviso(msg, "No se pudo guardar: " + e.message);
+            }
+          }}, "Guardar"),
+          h("button", {class: "peligro", onclick: async () => {
+            if (!confirm(`¿Eliminar "${s.nombre}"? Los ${et().turno.p} ya dados se conservan.`)) return;
+            try {
+              await deleteDoc(d.ref);
+              recargar();
+            } catch (e) {
+              aviso(msg, "No se pudo eliminar: " + e.message);
+            }
+          }}, "Eliminar"),
+          msg);
+    };
+
+    const vistaServicios = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      const recargar = () => vistaServicios(el);
       try {
-        const snap = await getDocs(col("practicas"));
+        const snap = await getDocs(col("servicios"));
+        const nombre = h("input", {placeholder: "Ej.: Corte de pelo"});
+        const dur = h("input", {type: "number", min: 5, step: 5, value: 30});
+        const precio = h("input", {type: "number", min: 0, step: 500, value: 0});
+        const msg = h("span", {role: "status"});
         el.replaceChildren(
-            h("h2", {}, "Prácticas y precios"),
-            ...snap.docs.map(filaPractica),
+            h("h2", {}, `${cap(et().servicio.p)} y precios`),
+            ...snap.docs.map((d) => filaServicio(d, recargar)),
+            h("h2", {}, `Agregar ${et().servicio.s}`),
+            h("div", {class: "fila"},
+                h("label", {class: "ancho"}, "Nombre", nombre),
+                h("label", {}, "Duración (min)", dur),
+                h("label", {}, "Precio ($)", precio),
+                h("button", {onclick: async () => {
+                  const datos = leerServicio(nombre, dur, precio);
+                  if (!datos) return aviso(msg, "Revisá nombre, duración y precio.");
+                  try {
+                    await addDoc(col("servicios"), datos);
+                    recargar();
+                  } catch (e) {
+                    aviso(msg, "No se pudo agregar: " + e.message);
+                  }
+                }}, "Agregar"),
+                msg),
             h("p", {class: "nota"},
-                "Los precios se muestran al instante en el bot. Un cambio de " +
-                "duración afecta solo a los horarios que se ofrezcan desde ahora."));
+                "Los precios se muestran al instante en el bot. Para que un " +
+                `${et().servicio.s} se pueda reservar, asignalo a ` +
+                `${et().profesional.f ? "una" : "un"} ${et().profesional.s}.`));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
+    /* ---------- Profesionales y horarios ---------- */
+    const DIAS = [
+      [1, "Lunes"], [2, "Martes"], [3, "Miércoles"], [4, "Jueves"],
+      [5, "Viernes"], [6, "Sábado"], [7, "Domingo"],
+    ];
+
+    const tarjetaProfesional = (d, servicios) => {
+      const p = d.data();
+      const nombre = h("input", {value: p.nombre || ""});
+      const esp = h("input", {value: p.especialidad || ""});
+      const activo = h("input", {type: "checkbox", checked: p.activo !== false});
+      const servs = servicios.map((s) => ({
+        id: s.id,
+        chk: h("input", {
+          type: "checkbox",
+          checked: (p.serviciosIds || []).includes(s.id),
+        }),
+        nombre: s.data().nombre,
+      }));
+      const dias = DIAS.map(([n, etiqueta]) => {
+        const tramo = (p.horarios || []).find((x) => x.dia === n);
+        return {
+          n,
+          chk: h("input", {type: "checkbox", checked: !!tramo}),
+          desde: h("input", {type: "time", value: tramo?.desde || "09:00"}),
+          hasta: h("input", {type: "time", value: tramo?.hasta || "13:00"}),
+          etiqueta,
+        };
+      });
+      const msg = h("p", {role: "status"});
+
+      return h("div", {class: "card prof"},
+          h("div", {class: "dos"},
+              h("label", {}, "Nombre", nombre),
+              h("label", {}, "Especialidad o rol", esp)),
+          h("label", {class: "chk"}, activo, "Activo (aparece para reservar)"),
+          h("div", {},
+              h("strong", {}, `${cap(et().servicio.p)} que realiza`),
+              h("div", {class: "servs"},
+                  servs.length ?
+                    servs.map((s) => h("label", {class: "chk"}, s.chk, s.nombre)) :
+                    [h("span", {class: "nota"}, "Primero creá servicios.")])),
+          h("div", {},
+              h("strong", {}, "Horarios de atención (un tramo por día)"),
+              h("div", {class: "dias"}, dias.map((x) =>
+                h("div", {class: "dia"},
+                    h("label", {class: "chk"}, x.chk, x.etiqueta),
+                    x.desde, x.hasta)))),
+          h("div", {class: "acciones"},
+              h("button", {onclick: async () => {
+                const horarios = [];
+                for (const x of dias) {
+                  if (!x.chk.checked) continue;
+                  if (!x.desde.value || !x.hasta.value || x.desde.value >= x.hasta.value) {
+                    return aviso(msg, `Revisá el horario del ${x.etiqueta}.`);
+                  }
+                  horarios.push({dia: x.n, desde: x.desde.value, hasta: x.hasta.value});
+                }
+                if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                try {
+                  await updateDoc(d.ref, {
+                    nombre: nombre.value.trim(),
+                    especialidad: esp.value.trim(),
+                    activo: activo.checked,
+                    serviciosIds: servs.filter((s) => s.chk.checked).map((s) => s.id),
+                    horarios,
+                  });
+                  aviso(msg, "Guardado ✓", true);
+                } catch (e) {
+                  aviso(msg, "No se pudo guardar: " + e.message);
+                }
+              }}, "Guardar")),
+          msg);
+    };
+
+    const vistaProfesionales = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      const recargar = () => vistaProfesionales(el);
+      try {
+        const [ps, ss] = await Promise.all([
+          getDocs(col("profesionales")), getDocs(col("servicios")),
+        ]);
+        const msg = h("p", {role: "status"});
+        el.replaceChildren(
+            h("h2", {}, `${cap(et().profesional.p)} y horarios`),
+            ...ps.docs.map((d) => tarjetaProfesional(d, ss.docs)),
+            h("button", {class: "sec", onclick: async () => {
+              try {
+                await addDoc(col("profesionales"), {
+                  nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
+                  serviciosIds: [], horarios: [], activo: true,
+                });
+                recargar();
+              } catch (e) {
+                aviso(msg, "No se pudo agregar: " + e.message);
+              }
+            }}, `Agregar ${et().profesional.s}`),
+            msg,
+            h("p", {class: "nota"},
+                "Los cambios se aplican al instante en el bot. Sin " +
+                `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}.`));
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
@@ -319,21 +682,18 @@
     /* ---------- Obras sociales ---------- */
     const filaObra = (d) => {
       const o = d.data();
-      const estado = h("span", {class: "ok", role: "status"});
+      const msg = h("span", {role: "status"});
       const check = h("input", {type: "checkbox", checked: o.aceptada === true});
       check.addEventListener("change", async () => {
         try {
           await updateDoc(d.ref, {aceptada: check.checked});
-          estado.className = "ok";
-          estado.textContent = "Guardado ✓";
+          aviso(msg, "Guardado ✓", true);
         } catch (e) {
           check.checked = !check.checked;
-          estado.className = "error";
-          estado.textContent = "No se pudo guardar.";
+          aviso(msg, "No se pudo guardar.");
         }
       });
-      return h("div", {class: "fila check"},
-          h("label", {}, check, o.nombre), estado);
+      return h("div", {class: "fila check"}, h("label", {}, check, o.nombre), msg);
     };
 
     const vistaObras = async (el) => {
@@ -341,17 +701,7 @@
       try {
         const snap = await getDocs(col("obrasSociales"));
         const nueva = h("input", {placeholder: "Nombre de la obra social"});
-        const aviso = h("span", {class: "error", role: "alert"});
-        const agregar = h("button", {onclick: async () => {
-          const nombre = nueva.value.trim();
-          if (!nombre) return;
-          try {
-            await addDoc(col("obrasSociales"), {nombre, aceptada: true});
-            vistaObras(el);
-          } catch (e) {
-            aviso.textContent = "No se pudo agregar: " + e.message;
-          }
-        }}, "Agregar");
+        const msg = h("span", {role: "alert"});
         el.replaceChildren(
             h("h2", {}, "Obras sociales"),
             ...snap.docs
@@ -359,7 +709,17 @@
                 .map(filaObra),
             h("div", {class: "fila"},
                 h("label", {class: "ancho"}, "Nueva obra social", nueva),
-                agregar, aviso),
+                h("button", {onclick: async () => {
+                  const nombre = nueva.value.trim();
+                  if (!nombre) return;
+                  try {
+                    await addDoc(col("obrasSociales"), {nombre, aceptada: true});
+                    vistaObras(el);
+                  } catch (e) {
+                    aviso(msg, "No se pudo agregar: " + e.message);
+                  }
+                }}, "Agregar"),
+                msg),
             h("p", {class: "nota"},
                 "Las marcadas como aceptadas aparecen en la respuesta " +
                 "de precios del bot."));
@@ -368,15 +728,16 @@
       }
     };
 
-    /* ---------- Estructura del panel ---------- */
-    const SECCIONES = [
-      ["agenda", "Agenda", vistaAgenda],
-      ["precios", "Precios", vistaPrecios],
-      ["obras", "Obras sociales", vistaObras],
-    ];
-
+    /* ---------- Estructura del panel de una empresa ---------- */
     const vistaPanel = () => {
       $app.replaceChildren();
+      const secciones = [
+        ["agenda", "Agenda", vistaAgenda],
+        ["servicios", cap(et().servicio.p), vistaServicios],
+        ["profesionales", cap(et().profesional.p), vistaProfesionales],
+      ];
+      if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
+
       const contenido = h("div", {});
       const nav = h("nav", {});
       const abrir = (id) => {
@@ -384,35 +745,51 @@
         unsub = null;
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
-        SECCIONES.find((s) => s[0] === id)[2](contenido);
+        secciones.find((s) => s[0] === id)[2](contenido);
       };
-      SECCIONES.forEach(([id, texto]) => nav.append(
+      secciones.forEach(([id, texto]) => nav.append(
           h("button", {"data-id": id, onclick: () => abrir(id)}, texto)));
 
       $app.append(
           h("header", {class: "top"},
               h("div", {},
-                  h("h1", {}, cons.nombre),
-                  h("small", {}, "Panel de gestión")),
-              h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir")),
+                  h("h1", {}, emp.nombre),
+                  h("small", {}, "Panel de la empresa")),
+              h("div", {class: "acc"},
+                  esSuper ? h("button", {class: "sec", onclick: () => vistaSuper()},
+                      "← Empresas") : [],
+                  h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir"))),
           nav, contenido);
       abrir("agenda");
     };
 
+    const entrarEmpresa = async (id) => {
+      unsub?.();
+      const c = await getDoc(doc(db, "empresas", id));
+      if (!c.exists()) throw new Error("empresa inexistente");
+      if (c.data().activa === false && !esSuper) throw new Error("pausada");
+      eid = id;
+      emp = c.data();
+      cacheClientes.clear();
+      vistaPanel();
+    };
+
     /* ---------- Arranque ---------- */
     onAuthStateChanged(auth, async (user) => {
-      cachePacientes.clear();
+      cacheClientes.clear();
+      esSuper = false;
       if (!user) return vistaLogin();
       try {
         const u = await getDoc(doc(db, "usuarios", user.uid));
-        if (!u.exists()) throw new Error("sin consultorio");
-        cid = u.data().consultorioId;
-        const c = await getDoc(doc(db, "consultorios", cid));
-        cons = c.data();
-        vistaPanel();
+        if (!u.exists()) throw new Error("sin usuario");
+        const d = u.data();
+        if (d.rol === "superadmin") return vistaSuper();
+        await entrarEmpresa(d.empresaId);
       } catch (e) {
+        avisoLogin = e.message === "pausada" ?
+          "Tu cuenta está pausada. Contactá a soporte." :
+          "Tu usuario no está asociado a ninguna empresa.";
         await signOut(auth);
-        vistaLogin("Tu usuario no está asociado a ningún consultorio.");
       }
     });
   </script>

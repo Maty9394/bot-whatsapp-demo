@@ -3,51 +3,68 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // El personal de un consultorio es quien tiene un documento en
-    // /usuarios/{uid} con el id de ese consultorio.
-    function esStaff(cid) {
-      return request.auth != null &&
-        get(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-          .data.consultorioId == cid;
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        .data;
+    }
+
+    function esSuper() {
+      return request.auth != null && perfil().rol == 'superadmin';
+    }
+
+    // Personal de una empresa: tiene /usuarios/{uid} con el id de esa empresa.
+    function esStaff(eid) {
+      return request.auth != null && perfil().get('empresaId', '') == eid;
+    }
+
+    function puede(eid) {
+      return esSuper() || esStaff(eid);
     }
 
     match /usuarios/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
 
-    match /consultorios/{cid} {
-      allow read: if esStaff(cid);
+    // Numero de WhatsApp -> empresa. Solo el superadmin lo administra.
+    match /numeros/{phoneId} {
+      allow read, write: if esSuper();
+    }
+
+    match /empresas/{eid} {
+      allow read: if puede(eid);
+      // Pausar, renombrar, etc. solo el superadmin.
+      allow update, delete: if esSuper();
 
       match /turnos/{id} {
-        allow read: if esStaff(cid);
-        allow update: if esStaff(cid) &&
+        allow read: if puede(eid);
+        allow update: if puede(eid) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'estado', 'confirmadoAt', 'canceladoAt', 'canceladoPor',
             'atendidoAt'
           ]);
       }
 
-      match /pacientes/{id} {
-        allow read: if esStaff(cid);
+      match /clientes/{id} {
+        allow read: if puede(eid);
       }
 
       match /conversaciones/{id} {
-        allow read: if esStaff(cid);
+        allow read: if puede(eid);
       }
 
       match /profesionales/{id} {
-        allow read: if esStaff(cid);
+        allow read, write: if puede(eid);
       }
 
-      match /practicas/{id} {
-        allow read, write: if esStaff(cid);
+      match /servicios/{id} {
+        allow read, write: if puede(eid);
       }
 
       match /obrasSociales/{id} {
-        allow read, write: if esStaff(cid);
+        allow read, write: if puede(eid);
       }
     }
 
-    // Todo lo demas (numeros, procesados, etc.) solo lo toca el backend.
+    // Todo lo demas (procesados, etc.) solo lo toca el backend.
   }
 }

@@ -7,8 +7,8 @@ const ACTIVOS = ["reservado", "confirmado"];
 const aFecha = (fecha, hora, zona) =>
   DateTime.fromISO(`${fecha}T${hora}`, {zone: zona});
 
-const turnosDelDia = (db, cid, profId, fecha) =>
-  db.collection(`consultorios/${cid}/turnos`)
+const turnosDelDia = (db, eid, profId, fecha) =>
+  db.collection(`empresas/${eid}/turnos`)
       .where("claveDia", "==", `${profId}_${fecha}`);
 
 const choca = (docs, ini, fin) =>
@@ -16,13 +16,13 @@ const choca = (docs, ini, fin) =>
       .filter((t) => ACTIVOS.includes(t.estado))
       .some((t) => ini < t.fin.toMillis() && fin > t.inicio.toMillis());
 
-const slotsDelDia = async (db, cid, prof, practica, fecha, zona) => {
+const slotsDelDia = async (db, eid, prof, servicio, fecha, zona) => {
   const dia = DateTime.fromISO(fecha, {zone: zona}).weekday;
-  const snap = await turnosDelDia(db, cid, prof.id, fecha).get();
+  const snap = await turnosDelDia(db, eid, prof.id, fecha).get();
   const limite = Date.now() + MARGEN_MIN * 60000;
-  const paso = practica.duracionMin;
+  const paso = servicio.duracionMin;
   const slots = [];
-  prof.horarios.filter((h) => h.dia === dia).forEach((h) => {
+  (prof.horarios || []).filter((h) => h.dia === dia).forEach((h) => {
     const fin = aFecha(fecha, h.hasta, zona);
     let ini = aFecha(fecha, h.desde, zona);
     while (ini.plus({minutes: paso}) <= fin) {
@@ -37,33 +37,33 @@ const slotsDelDia = async (db, cid, prof, practica, fecha, zona) => {
   return slots;
 };
 
-const diasConTurnos = async (db, cid, prof, practica, zona) => {
+const diasConTurnos = async (db, eid, prof, servicio, zona) => {
   const hoy = DateTime.now().setZone(zona).startOf("day");
   const fechas = Array.from({length: 14}, (_, i) =>
     hoy.plus({days: i}).toISODate());
   const slots = await Promise.all(fechas.map((f) =>
-    slotsDelDia(db, cid, prof, practica, f, zona)));
+    slotsDelDia(db, eid, prof, servicio, f, zona)));
   return fechas.filter((_, i) => slots[i].length > 0).slice(0, 10);
 };
 
-const reservar = async (db, cid, d) => {
+const reservar = async (db, eid, d) => {
   const libres = await slotsDelDia(
-      db, cid, d.prof, d.practica, d.fecha, d.zona);
+      db, eid, d.prof, d.servicio, d.fecha, d.zona);
   if (!libres.includes(d.hora)) return false;
 
   const ini = aFecha(d.fecha, d.hora, d.zona).toMillis();
-  const fin = ini + d.practica.duracionMin * 60000;
-  const ref = db.collection(`consultorios/${cid}/turnos`).doc();
+  const fin = ini + d.servicio.duracionMin * 60000;
+  const ref = db.collection(`empresas/${eid}/turnos`).doc();
 
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(turnosDelDia(db, cid, d.prof.id, d.fecha));
+    const snap = await tx.get(turnosDelDia(db, eid, d.prof.id, d.fecha));
     if (choca(snap.docs, ini, fin)) return false;
     tx.set(ref, {
       profesionalId: d.prof.id,
       profesionalNombre: d.prof.nombre,
-      practicaId: d.practica.id,
-      practicaNombre: d.practica.nombre,
-      pacienteId: d.paciente,
+      servicioId: d.servicio.id,
+      servicioNombre: d.servicio.nombre,
+      clienteId: d.cliente,
       claveDia: `${d.prof.id}_${d.fecha}`,
       inicio: Timestamp.fromMillis(ini),
       fin: Timestamp.fromMillis(fin),
