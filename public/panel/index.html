@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Panel del consultorio</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #fff; --txt: #1d2733; --muted: #64748b;
+      --line: #e2e8f0; --brand: #0f766e; --brand-d: #115e59;
+      --warn: #b45309; --bad: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--txt);
+      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    #app { max-width: 920px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.3rem; margin: 0 0 12px; }
+    h2 { font-size: 1.1rem; margin: 20px 0 10px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 16px;
+    }
+    .login { max-width: 360px; margin: 12vh auto 0; display: grid; gap: 10px; }
+    input {
+      font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+      border-radius: 8px; background: #fff; min-width: 0;
+    }
+    input:focus-visible, button:focus-visible {
+      outline: 2px solid var(--brand); outline-offset: 2px;
+    }
+    button {
+      font: inherit; padding: 9px 14px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--brand); background: var(--brand); color: #fff;
+    }
+    button:hover { background: var(--brand-d); }
+    button.sec { background: #fff; color: var(--brand); }
+    button.sec:hover { background: #f0fdfa; }
+    button.peligro { background: #fff; color: var(--bad); border-color: var(--bad); }
+    button.peligro:hover { background: #fef2f2; }
+    .error { color: var(--bad); margin: 0; }
+    .ok { color: var(--brand); font-size: .9rem; }
+    .nota, .vacio { color: var(--muted); }
+    header.top {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
+    }
+    header.top small { color: var(--muted); }
+    nav { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+    nav button { background: #fff; color: var(--txt); border-color: var(--line); }
+    nav button.activo { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .turno {
+      background: var(--card); border: 1px solid var(--line);
+      border-left: 5px solid var(--muted); border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 10px;
+      display: grid; grid-template-columns: 110px 1fr auto; gap: 8px 14px;
+      align-items: center;
+    }
+    .turno.reservado { border-left-color: var(--warn); }
+    .turno.confirmado { border-left-color: var(--brand); }
+    .turno.cancelado { border-left-color: var(--bad); opacity: .65; }
+    .hora { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .datos { display: grid; gap: 2px; }
+    .datos span { color: var(--muted); font-size: .92rem; }
+    .badge {
+      font-size: .8rem; padding: 3px 9px; border-radius: 999px;
+      background: #f1f5f9; justify-self: end;
+    }
+    .acciones { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+    .fila {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      display: flex; gap: 10px; align-items: end; flex-wrap: wrap;
+    }
+    .fila label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+    .fila label.ancho { flex: 1 1 220px; }
+    .fila input[type=number] { width: 120px; }
+    .fila.check { align-items: center; justify-content: space-between; }
+    .fila.check label { display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem; }
+    @media (max-width: 560px) {
+      .turno { grid-template-columns: 1fr auto; }
+      .hora { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"><p class="nota">Cargando…</p></div>
+
+  <script type="module">
+    import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc,
+      query, where, onSnapshot, Timestamp, serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // La configuracion la sirve Firebase Hosting en esta ruta reservada.
+    const cfg = await (await fetch("/__/firebase/init.json")).json();
+    const app = initializeApp(cfg);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const $app = document.getElementById("app");
+    let cid = null;
+    let cons = null;
+    let unsub = null;
+    const cachePacientes = new Map();
+
+    // Crea elementos del DOM. Todo texto va como texto, nunca como HTML,
+    // porque los nombres de pacientes los escriben terceros.
+    const h = (tag, props = {}, ...kids) => {
+      const el = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (k === "class") el.className = v;
+        else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+        else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+      }
+      kids.flat().forEach((c) =>
+        el.append(c instanceof Node ? c : document.createTextNode(c ?? "")));
+      return el;
+    };
+
+    const col = (nombre) => collection(db, `consultorios/${cid}/${nombre}`);
+    const iso = (d) => [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
+    const hora = (ts) => ts.toDate().toLocaleTimeString("es-AR", {
+      hour: "2-digit", minute: "2-digit", hour12: false,
+      timeZone: cons.zonaHoraria,
+    });
+
+    const nombreDe = async (id) => {
+      if (!cachePacientes.has(id)) {
+        const p = await getDoc(doc(db, `consultorios/${cid}/pacientes/${id}`));
+        cachePacientes.set(id, p.exists() ? p.data().nombre : "Paciente");
+      }
+      return cachePacientes.get(id);
+    };
+
+    /* ---------- Login ---------- */
+    const vistaLogin = (msg = "") => {
+      unsub?.();
+      $app.replaceChildren();
+      const email = h("input", {
+        type: "email", placeholder: "Email", autocomplete: "username",
+        required: true,
+      });
+      const pass = h("input", {
+        type: "password", placeholder: "Contraseña",
+        autocomplete: "current-password", required: true,
+      });
+      const error = h("p", {class: "error", role: "alert"}, msg);
+      const form = h("form", {
+        class: "card login",
+        onsubmit: async (e) => {
+          e.preventDefault();
+          error.textContent = "";
+          try {
+            await signInWithEmailAndPassword(auth, email.value, pass.value);
+          } catch (err) {
+            error.textContent = "Email o contraseña incorrectos.";
+          }
+        },
+      },
+      h("h1", {}, "Panel del consultorio"),
+      email, pass, h("button", {type: "submit"}, "Ingresar"), error);
+      $app.append(form);
+    };
+
+    /* ---------- Agenda ---------- */
+    const ETIQUETA = {
+      reservado: "Reservado", confirmado: "Confirmado",
+      cancelado: "Cancelado", asistio: "Asistió", ausente: "No vino",
+    };
+    const ACCIONES = {
+      reservado: [["confirmado", "Confirmar"], ["cancelado", "Cancelar", true]],
+      confirmado: [
+        ["asistio", "Asistió"], ["ausente", "No vino"],
+        ["cancelado", "Cancelar", true],
+      ],
+    };
+
+    const cambiarEstado = async (t, estado) => {
+      if (estado === "cancelado" &&
+          !confirm("¿Cancelar este turno? El paciente no recibe aviso automático.")) {
+        return;
+      }
+      const datos = {estado};
+      if (estado === "confirmado") datos.confirmadoAt = serverTimestamp();
+      if (estado === "cancelado") {
+        datos.canceladoAt = serverTimestamp();
+        datos.canceladoPor = "panel";
+      }
+      if (estado === "asistio" || estado === "ausente") {
+        datos.atendidoAt = serverTimestamp();
+      }
+      try {
+        await updateDoc(doc(db, `consultorios/${cid}/turnos/${t.id}`), datos);
+      } catch (e) {
+        alert("No se pudo actualizar el turno: " + e.message);
+      }
+    };
+
+    const tarjetaTurno = (t, nombre) => h("div", {class: `turno ${t.estado}`},
+        h("div", {class: "hora"}, `${hora(t.inicio)} – ${hora(t.fin)}`),
+        h("div", {class: "datos"},
+            h("strong", {}, nombre),
+            h("span", {}, `${t.practicaNombre} · ${t.profesionalNombre}`),
+            h("span", {}, `Tel. +${t.pacienteId}`)),
+        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado),
+        h("div", {class: "acciones"},
+            (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
+              h("button", {
+                class: peligro ? "peligro" : "sec",
+                onclick: () => cambiarEstado(t, estado),
+              }, texto))));
+
+    const vistaAgenda = (el) => {
+      const fecha = h("input", {type: "date", value: iso(new Date())});
+      const lista = h("div", {});
+      const mover = (dias) => {
+        const d = new Date(`${fecha.value}T00:00:00`);
+        d.setDate(d.getDate() + dias);
+        fecha.value = iso(d);
+        cargar();
+      };
+
+      const cargar = () => {
+        unsub?.();
+        const ini = new Date(`${fecha.value}T00:00:00`);
+        const fin = new Date(ini);
+        fin.setDate(fin.getDate() + 1);
+        const q = query(col("turnos"),
+            where("inicio", ">=", Timestamp.fromDate(ini)),
+            where("inicio", "<", Timestamp.fromDate(fin)));
+        unsub = onSnapshot(q, async (snap) => {
+          const items = snap.docs
+              .map((d) => ({id: d.id, ...d.data()}))
+              .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis());
+          const nombres = await Promise.all(
+              items.map((t) => nombreDe(t.pacienteId)));
+          lista.replaceChildren(...(items.length ?
+            items.map((t, i) => tarjetaTurno(t, nombres[i])) :
+            [h("p", {class: "vacio"}, "No hay turnos para este día.")]));
+        }, (err) => lista.replaceChildren(
+            h("p", {class: "error"}, "No se pudo leer la agenda: " + err.message)));
+      };
+
+      fecha.addEventListener("change", cargar);
+      el.replaceChildren(
+          h("div", {class: "barra"},
+              h("button", {class: "sec", onclick: () => mover(-1)}, "◀"),
+              fecha,
+              h("button", {class: "sec", onclick: () => mover(1)}, "▶"),
+              h("button", {class: "sec", onclick: () => {
+                fecha.value = iso(new Date());
+                cargar();
+              }}, "Hoy")),
+          lista);
+      cargar();
+    };
+
+    /* ---------- Precios ---------- */
+    const filaPractica = (d) => {
+      const p = d.data();
+      const nombre = h("input", {value: p.nombre});
+      const dur = h("input", {type: "number", min: 5, step: 5, value: p.duracionMin});
+      const precio = h("input", {type: "number", min: 0, step: 500, value: p.precio});
+      const estado = h("span", {class: "ok", role: "status"});
+      const guardar = h("button", {onclick: async () => {
+        const datos = {
+          nombre: nombre.value.trim(),
+          duracionMin: Number(dur.value),
+          precio: Number(precio.value),
+        };
+        if (!datos.nombre || !(datos.duracionMin > 0) || !(datos.precio >= 0)) {
+          estado.className = "error";
+          estado.textContent = "Revisá nombre, duración y precio.";
+          return;
+        }
+        try {
+          await updateDoc(d.ref, datos);
+          estado.className = "ok";
+          estado.textContent = "Guardado ✓";
+        } catch (e) {
+          estado.className = "error";
+          estado.textContent = "No se pudo guardar: " + e.message;
+        }
+      }}, "Guardar");
+      return h("div", {class: "fila"},
+          h("label", {class: "ancho"}, "Práctica", nombre),
+          h("label", {}, "Duración (min)", dur),
+          h("label", {}, "Precio ($)", precio),
+          guardar, estado);
+    };
+
+    const vistaPrecios = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const snap = await getDocs(col("practicas"));
+        el.replaceChildren(
+            h("h2", {}, "Prácticas y precios"),
+            ...snap.docs.map(filaPractica),
+            h("p", {class: "nota"},
+                "Los precios se muestran al instante en el bot. Un cambio de " +
+                "duración afecta solo a los horarios que se ofrezcan desde ahora."));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
+    /* ---------- Obras sociales ---------- */
+    const filaObra = (d) => {
+      const o = d.data();
+      const estado = h("span", {class: "ok", role: "status"});
+      const check = h("input", {type: "checkbox", checked: o.aceptada === true});
+      check.addEventListener("change", async () => {
+        try {
+          await updateDoc(d.ref, {aceptada: check.checked});
+          estado.className = "ok";
+          estado.textContent = "Guardado ✓";
+        } catch (e) {
+          check.checked = !check.checked;
+          estado.className = "error";
+          estado.textContent = "No se pudo guardar.";
+        }
+      });
+      return h("div", {class: "fila check"},
+          h("label", {}, check, o.nombre), estado);
+    };
+
+    const vistaObras = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const snap = await getDocs(col("obrasSociales"));
+        const nueva = h("input", {placeholder: "Nombre de la obra social"});
+        const aviso = h("span", {class: "error", role: "alert"});
+        const agregar = h("button", {onclick: async () => {
+          const nombre = nueva.value.trim();
+          if (!nombre) return;
+          try {
+            await addDoc(col("obrasSociales"), {nombre, aceptada: true});
+            vistaObras(el);
+          } catch (e) {
+            aviso.textContent = "No se pudo agregar: " + e.message;
+          }
+        }}, "Agregar");
+        el.replaceChildren(
+            h("h2", {}, "Obras sociales"),
+            ...snap.docs
+                .sort((a, b) => a.data().nombre.localeCompare(b.data().nombre))
+                .map(filaObra),
+            h("div", {class: "fila"},
+                h("label", {class: "ancho"}, "Nueva obra social", nueva),
+                agregar, aviso),
+            h("p", {class: "nota"},
+                "Las marcadas como aceptadas aparecen en la respuesta " +
+                "de precios del bot."));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
+    /* ---------- Estructura del panel ---------- */
+    const SECCIONES = [
+      ["agenda", "Agenda", vistaAgenda],
+      ["precios", "Precios", vistaPrecios],
+      ["obras", "Obras sociales", vistaObras],
+    ];
+
+    const vistaPanel = () => {
+      $app.replaceChildren();
+      const contenido = h("div", {});
+      const nav = h("nav", {});
+      const abrir = (id) => {
+        unsub?.();
+        unsub = null;
+        nav.querySelectorAll("button").forEach((b) =>
+          b.classList.toggle("activo", b.dataset.id === id));
+        SECCIONES.find((s) => s[0] === id)[2](contenido);
+      };
+      SECCIONES.forEach(([id, texto]) => nav.append(
+          h("button", {"data-id": id, onclick: () => abrir(id)}, texto)));
+
+      $app.append(
+          h("header", {class: "top"},
+              h("div", {},
+                  h("h1", {}, cons.nombre),
+                  h("small", {}, "Panel de gestión")),
+              h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir")),
+          nav, contenido);
+      abrir("agenda");
+    };
+
+    /* ---------- Arranque ---------- */
+    onAuthStateChanged(auth, async (user) => {
+      cachePacientes.clear();
+      if (!user) return vistaLogin();
+      try {
+        const u = await getDoc(doc(db, "usuarios", user.uid));
+        if (!u.exists()) throw new Error("sin consultorio");
+        cid = u.data().consultorioId;
+        const c = await getDoc(doc(db, "consultorios", cid));
+        cons = c.data();
+        vistaPanel();
+      } catch (e) {
+        await signOut(auth);
+        vistaLogin("Tu usuario no está asociado a ningún consultorio.");
+      }
+    });
+  </script>
+</body>
+</html>
