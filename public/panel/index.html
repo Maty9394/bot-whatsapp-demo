@@ -7,119 +7,189 @@
   <title>Panel de gestión</title>
   <style>
     :root {
-      --bg: #f4f6f8; --card: #fff; --txt: #1d2733; --muted: #64748b;
-      --line: #e2e8f0; --brand: #0f766e; --brand-d: #115e59;
-      --warn: #b45309; --bad: #b91c1c;
+      --fondo: #eef1f4; --papel: #fff; --tinta: #16222e; --tenue: #5d6b7a;
+      --linea: #d9dfe6; --marca: #0a6b50; --marca-osc: #07543e;
+      --marca-suave: #e3f2ec; --ambar: #b7791f; --ambar-suave: #fdf3dc;
+      --rojo: #b42318; --rojo-suave: #fdecea; --azul: #2457a6;
+      --radio: 10px;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; background: var(--bg); color: var(--txt);
-      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      margin: 0; background: var(--fondo); color: var(--tinta);
+      font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui,
+        -apple-system, Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    #app { max-width: 920px; margin: 0 auto; padding: 16px; }
-    h1 { font-size: 1.3rem; margin: 0 0 12px; }
-    h2 { font-size: 1.1rem; margin: 20px 0 10px; }
+    #app { max-width: 880px; margin: 0 auto; padding: 0 16px 48px; }
+    h1 { font-size: 1.35rem; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+    h2 { font-size: 1.05rem; font-weight: 650; margin: 28px 0 10px; }
+    strong { font-weight: 600; }
     .card {
-      background: var(--card); border: 1px solid var(--line);
-      border-radius: 12px; padding: 16px;
+      background: var(--papel); border: 1px solid var(--linea);
+      border-radius: var(--radio); padding: 16px;
     }
-    .login { max-width: 360px; margin: 12vh auto 0; display: grid; gap: 10px; }
     input, select {
-      font: inherit; padding: 10px 12px; border: 1px solid var(--line);
-      border-radius: 8px; background: #fff; min-width: 0;
+      font: inherit; color: inherit; padding: 9px 11px;
+      border: 1px solid var(--linea); border-radius: 8px; background: #fff;
+      min-width: 0; transition: border-color .15s, box-shadow .15s;
     }
-    input[type=checkbox] { width: 18px; height: 18px; padding: 0; }
-    input:focus-visible, button:focus-visible, select:focus-visible {
-      outline: 2px solid var(--brand); outline-offset: 2px;
+    input:hover, select:hover { border-color: #b8c2cd; }
+    input:focus, select:focus {
+      outline: none; border-color: var(--marca);
+      box-shadow: 0 0 0 3px var(--marca-suave);
     }
+    input[type=checkbox] { width: 18px; height: 18px; padding: 0; accent-color: var(--marca); }
     button {
-      font: inherit; padding: 9px 14px; border-radius: 8px; cursor: pointer;
-      border: 1px solid var(--brand); background: var(--brand); color: #fff;
+      font: inherit; font-weight: 550; padding: 9px 15px; cursor: pointer;
+      border-radius: 8px; border: 1px solid var(--marca);
+      background: var(--marca); color: #fff;
+      transition: background .15s, border-color .15s, transform .05s;
     }
-    button:hover { background: var(--brand-d); }
-    button:disabled { opacity: .6; cursor: default; }
-    button.sec { background: #fff; color: var(--brand); }
-    button.sec:hover { background: #f0fdfa; }
-    button.peligro { background: #fff; color: var(--bad); border-color: var(--bad); }
-    button.peligro:hover { background: #fef2f2; }
+    button:hover { background: var(--marca-osc); border-color: var(--marca-osc); }
+    button:active { transform: translateY(1px); }
+    button:focus-visible { outline: 3px solid var(--marca-suave); outline-offset: 1px; }
+    button:disabled { opacity: .55; cursor: default; }
+    button.sec { background: #fff; color: var(--marca); border-color: var(--linea); }
+    button.sec:hover { background: var(--marca-suave); border-color: var(--marca); }
+    button.peligro { background: #fff; color: var(--rojo); border-color: var(--linea); }
+    button.peligro:hover { background: var(--rojo-suave); border-color: var(--rojo); }
     button.link {
-      background: none; border: none; color: var(--brand);
-      padding: 4px; text-decoration: underline; justify-self: start;
+      background: none; border: none; color: var(--tenue); font-weight: 450;
+      padding: 4px 0; text-decoration: underline; justify-self: center;
     }
-    .error { color: var(--bad); margin: 0; }
-    .ok { color: var(--brand); font-size: .9rem; margin: 0; }
-    .nota, .vacio { color: var(--muted); }
+    button.link:hover { background: none; color: var(--marca); }
+    .error { color: var(--rojo); margin: 0; font-size: .92rem; }
+    .ok { color: var(--marca); font-size: .92rem; margin: 0; font-weight: 550; }
+    .nota, .vacio { color: var(--tenue); font-size: .94rem; }
+    .vacio {
+      text-align: center; padding: 36px 12px; background: var(--papel);
+      border: 1px dashed var(--linea); border-radius: var(--radio);
+    }
+
+    /* Acceso */
+    body:has(.login) { background: var(--marca); }
+    .login {
+      max-width: 380px; margin: 14vh auto 0; display: grid; gap: 12px;
+      padding: 28px 24px; box-shadow: 0 18px 50px rgba(0,0,0,.22);
+    }
+    .login h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    .login input { padding: 11px 12px; }
+    .login button[type=submit] { padding: 11px; }
+
+    /* Encabezado y solapas */
     header.top {
       display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
+      gap: 12px; padding: 18px 0 14px; flex-wrap: wrap;
     }
-    header.top small { color: var(--muted); }
+    header.top small { color: var(--tenue); display: block; }
     header.top .acc { display: flex; gap: 8px; flex-wrap: wrap; }
-    nav { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
-    nav button { background: #fff; color: var(--txt); border-color: var(--line); }
-    nav button.activo { background: var(--brand); color: #fff; border-color: var(--brand); }
-    .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    nav {
+      display: flex; gap: 4px; margin-bottom: 18px; flex-wrap: wrap;
+      border-bottom: 1px solid var(--linea);
+    }
+    nav button {
+      background: none; color: var(--tenue); border: none; border-radius: 0;
+      border-bottom: 3px solid transparent; padding: 10px 14px 9px;
+      margin-bottom: -1px;
+    }
+    nav button:hover { background: none; color: var(--tinta); }
+    nav button.activo { color: var(--marca); border-bottom-color: var(--marca); }
+
+    /* Agenda: una linea de tiempo por dia */
+    .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+    .barra input[type=date] { font-weight: 550; }
+    .agenda { position: relative; padding-left: 22px; }
+    .agenda::before {
+      content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px;
+      width: 2px; background: var(--linea);
+    }
     .turno {
-      background: var(--card); border: 1px solid var(--line);
-      border-left: 5px solid var(--muted); border-radius: 10px;
-      padding: 12px 14px; margin-bottom: 10px;
-      display: grid; grid-template-columns: 110px 1fr auto; gap: 8px 14px;
+      position: relative; background: var(--papel); border: 1px solid var(--linea);
+      border-radius: var(--radio); padding: 12px 14px; margin-bottom: 10px;
+      display: grid; grid-template-columns: 96px 1fr auto; gap: 6px 14px;
       align-items: center;
     }
-    .turno.reservado { border-left-color: var(--warn); }
-    .turno.confirmado { border-left-color: var(--brand); }
-    .turno.cancelado { border-left-color: var(--bad); opacity: .65; }
-    .hora { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .datos { display: grid; gap: 2px; }
-    .datos span { color: var(--muted); font-size: .92rem; }
-    .badge {
-      font-size: .8rem; padding: 3px 9px; border-radius: 999px;
-      background: #f1f5f9; justify-self: end; white-space: nowrap;
+    .turno::before {
+      content: ""; position: absolute; left: -22px; top: 22px; width: 14px;
+      height: 14px; border-radius: 50%; background: var(--tenue);
+      border: 3px solid var(--fondo);
     }
-    .badge.pausada { background: #fef3c7; color: var(--warn); }
+    .turno.reservado::before { background: var(--ambar); }
+    .turno.confirmado::before { background: var(--marca); }
+    .turno.asistio::before { background: var(--azul); }
+    .turno.cancelado::before, .turno.ausente::before { background: #9aa6b2; }
+    .turno.cancelado, .turno.ausente { background: #f7f8fa; }
+    .turno.cancelado .datos strong { text-decoration: line-through; color: var(--tenue); }
+    .hora { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .hora small { display: block; font-size: .8rem; font-weight: 450; color: var(--tenue); }
+    .datos { display: grid; gap: 1px; min-width: 0; }
+    .datos span { color: var(--tenue); font-size: .92rem; }
+    .badge {
+      font-size: .8rem; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+      background: #eceff3; color: var(--tenue); justify-self: end; white-space: nowrap;
+    }
+    .turno.reservado .badge { background: var(--ambar-suave); color: var(--ambar); }
+    .turno.confirmado .badge { background: var(--marca-suave); color: var(--marca); }
+    .turno.asistio .badge { background: #e6eefb; color: var(--azul); }
+    p:empty { display: none; }
+    .emp .badge { background: var(--marca-suave); color: var(--marca); }
+    .emp .acciones button { padding: 7px 13px; }
+    .emp .badge.pausada { background: var(--ambar-suave); color: var(--ambar); }
     .acciones { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+    .turno .acciones button { padding: 6px 12px; font-size: .92rem; }
+
+    /* Filas editables */
     .fila {
-      background: var(--card); border: 1px solid var(--line);
-      border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      background: var(--papel); border: 1px solid var(--linea);
+      border-radius: var(--radio); padding: 12px 14px; margin-bottom: 10px;
       display: flex; gap: 10px; align-items: end; flex-wrap: wrap;
     }
-    .fila label, .form label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
+    .fila label, .form label, .prof label, .emp .num label {
+      display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500;
+    }
     .fila label.ancho { flex: 1 1 220px; }
-    .fila input[type=number] { width: 120px; }
+    .fila input[type=number] { width: 118px; }
     .fila.check { align-items: center; justify-content: space-between; }
     .fila.check label {
-      display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem;
+      display: flex; gap: 10px; align-items: center; color: var(--tinta);
+      font-size: 1rem; font-weight: 450;
     }
-    .form { display: grid; gap: 10px; margin-top: 16px; }
-    .form .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     label.chk, .chk {
-      display: flex; gap: 8px; align-items: center; color: var(--txt); font-size: 1rem;
+      display: flex; gap: 8px; align-items: center; color: var(--tinta);
+      font-size: 1rem; font-weight: 450;
     }
-    .emp { display: grid; gap: 10px; margin-bottom: 10px; }
+    .form { display: grid; gap: 12px; margin-top: 22px; }
+    .form h2 { margin: 0; }
+    .form .dos, .prof .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    /* Empresas (superadmin) */
+    .emp { display: grid; gap: 12px; margin-bottom: 10px; }
     .emp .cab { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .emp .cab small { color: var(--muted); display: block; }
+    .emp .cab small { color: var(--tenue); display: block; }
     .emp .num { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
-    .emp .num label { flex: 1 1 220px; display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
-    .emp .acciones { grid-column: auto; }
-    .prof { display: grid; gap: 12px; margin-bottom: 12px; }
-    .prof .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .prof label { display: grid; gap: 3px; font-size: .85rem; color: var(--muted); }
-    .prof label.chk { display: flex; font-size: 1rem; }
-    .servs { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
-    .dias { display: grid; gap: 6px; margin-top: 6px; }
-    .dia {
-      display: grid; grid-template-columns: 120px 110px 110px; gap: 8px;
-      align-items: center;
-    }
-    .prof .acciones { grid-column: auto; }
+    .emp .num label { flex: 1 1 220px; }
+    .emp .acciones, .prof .acciones { grid-column: auto; }
+
+    /* Profesionales */
+    .prof { display: grid; gap: 16px; margin-bottom: 12px; }
+    .servs { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 8px; }
+    .dias { display: grid; gap: 6px; margin-top: 8px; }
+    .dia { display: grid; grid-template-columns: 130px 112px 112px; gap: 8px; align-items: center; }
+
     @media (max-width: 560px) {
       .turno { grid-template-columns: 1fr auto; }
-      .hora { grid-column: 1 / -1; }
+      .hora { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
+      .hora small { display: inline; }
       .form .dos, .prof .dos { grid-template-columns: 1fr; }
       .dia { grid-template-columns: 1fr 1fr; }
       .dia .chk { grid-column: 1 / -1; }
+      .login { margin-top: 8vh; }
+      nav button { padding: 10px 10px 9px; }
     }
-  </style>
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+</style>
 </head>
 <body>
   <div id="app"><p class="nota">Cargando…</p></div>
@@ -435,7 +505,8 @@
     };
 
     const tarjetaTurno = (t, nombre) => h("div", {class: `turno ${t.estado}`},
-        h("div", {class: "hora"}, `${hora(t.inicio)} – ${hora(t.fin)}`),
+        h("div", {class: "hora"}, hora(t.inicio),
+            h("small", {}, `hasta ${hora(t.fin)}`)),
         h("div", {class: "datos"},
             h("strong", {}, nombre),
             h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
@@ -450,7 +521,7 @@
 
     const vistaAgenda = (el) => {
       const fecha = h("input", {type: "date", value: iso(new Date())});
-      const lista = h("div", {});
+      const lista = h("div", {class: "agenda"});
       const mover = (dias) => {
         const d = new Date(`${fecha.value}T00:00:00`);
         d.setDate(d.getDate() + dias);
