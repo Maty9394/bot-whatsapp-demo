@@ -2,10 +2,22 @@ const {FieldValue} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
 const wa = require("./wa");
 const turnos = require("./turnos");
+const {etiquetasDe, concordar} = require("./rubros");
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Vocabulario del rubro de la empresa (turno/clase, peluquero/entrenador...).
+const voc = (c) => {
+  const e = etiquetasDe(c.emp);
+  return {e, g: concordar(e), t: e.turno.s, ts: e.turno.p,
+    pro: e.profesional.s, pros: e.profesional.p, sv: e.servicio.s};
+};
 
 const filasMenu = (c) => [
-  {id: "turno", title: "Sacar turno"},
-  {id: "mis_turnos", title: "Mis turnos"},
+  {
+    id: "turno",
+    title: `${voc(c).e.turno.f ? "Reservar" : "Sacar"} ${voc(c).t}`,
+  },
+  {id: "mis_turnos", title: `Mis ${voc(c).ts}`.slice(0, 24)},
   {
     id: "precios",
     title: c.emp.obrasSociales ? "Precios y obras sociales" : "Precios",
@@ -13,7 +25,6 @@ const filasMenu = (c) => [
   {id: "secretaria", title: "Hablar con una persona"},
 ];
 
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const titulo = (f) =>
   cap(DateTime.fromISO(f).setLocale("es").toFormat("cccc dd/MM"));
 const plata = (n) => `$${n.toLocaleString("es-AR")}`;
@@ -62,7 +73,7 @@ const elegirServicio = async (c) => {
     description: `${d.data().duracionMin} min`,
   }));
   await wa.lista(c.phoneId, c.from,
-      "¿Qué turno necesitás?", "Elegir", filas);
+      `¿Qué ${voc(c).sv} necesitás?`, "Elegir", filas);
 };
 
 const elegirDia = async (c, servicioId, profId) => {
@@ -73,14 +84,15 @@ const elegirDia = async (c, servicioId, profId) => {
   const dias = await turnos.diasConTurnos(
       c.db, c.eid, prof, servicio, c.emp.zonaHoraria);
   if (!dias.length) {
-    return sinOpciones(c, "No hay turnos disponibles en los próximos días.");
+    return sinOpciones(c,
+        `No hay ${voc(c).ts} disponibles en los próximos días.`);
   }
   const filas = dias.map((f) => ({
     id: `dia|${servicioId}|${profId}|${f}`,
     title: titulo(f),
   }));
   await wa.lista(c.phoneId, c.from,
-      `Turno con ${prof.nombre}. ¿Qué día te queda bien?`,
+      `${cap(voc(c).t)} con ${prof.nombre}. ¿Qué día te queda bien?`,
       "Elegir día", filas);
 };
 
@@ -91,7 +103,8 @@ const elegirProfesional = async (c, servicioId) => {
       .map((d) => ({id: d.id, ...d.data()}))
       .filter((p) => p.activo);
   if (!profs.length) {
-    return sinOpciones(c, "Por ahora no hay profesionales para ese turno.");
+    return sinOpciones(c, `Por ahora no hay ${voc(c).pros} ` +
+      `para ${voc(c).g.ese} ${voc(c).t}.`);
   }
   if (profs.length === 1) return elegirDia(c, servicioId, profs[0].id);
   const filas = profs.slice(0, 10).map((p) => ({
@@ -128,7 +141,7 @@ const confirmar = async (c, servicioId, profId, fecha, hora) => {
     cargar(c, "servicios", servicioId),
   ]);
   await wa.botones(c.phoneId, c.from,
-      "¿Confirmás este turno?\n\n" +
+      `¿Confirmás ${voc(c).g.este} ${voc(c).t}?\n\n` +
       `*${servicio.nombre}* con ${prof.nombre}\n` +
       `${titulo(fecha)} a las ${hora}\n` +
       `Valor: ${plata(servicio.precio)}`,
@@ -141,7 +154,7 @@ const pedirNombreOConfirmar = async (c, servicioId, profId, fecha, hora) => {
   if (pac.exists && pac.data().nombre) {
     return confirmar(c, servicioId, profId, fecha, hora);
   }
-  await say(c, "¿A nombre de quién agendamos el turno? " +
+  await say(c, `¿A nombre de quién agendamos ${voc(c).g.el} ${voc(c).t}? ` +
     "Escribí nombre y apellido.");
   return {pendiente: {tipo: "nombre", servicioId, profId, fecha, hora}};
 };
@@ -159,10 +172,10 @@ const agendar = async (c, servicioId, profId, fecha, hora) => {
     await say(c, "Ese horario ya no está disponible. Elegí otro.");
     return elegirHora(c, servicioId, profId, fecha);
   }
-  await say(c, "✅ *Turno confirmado*\n\n" +
+  await say(c, `✅ *${cap(voc(c).t)} ${voc(c).g.confirmado}*\n\n` +
     `*${servicio.nombre}* con ${prof.nombre}\n` +
     `${titulo(fecha)} a las ${hora}\n${c.emp.direccion}\n\n` +
-    "Si necesitás cancelarlo, entrá a *Mis turnos*.");
+    `Si necesitás cancelar, entrá a *Mis ${voc(c).ts}*.`);
   return menu(c, "¿Te ayudo con algo más?");
 };
 
@@ -175,21 +188,21 @@ const misTurnos = async (c) => {
         t.inicio.toMillis() > ahora)
       .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis())
       .slice(0, 10);
-  if (!prox.length) return sinOpciones(c, "No tenés turnos próximos.");
+  if (!prox.length) return sinOpciones(c, `No tenés ${voc(c).ts} próximos.`);
   const filas = prox.map((t) => ({
     id: `cx|${t.id}`,
     title: cuando(c, t.inicio),
     description: `${t.servicioNombre} - ${t.profesionalNombre}`.slice(0, 72),
   }));
   await wa.lista(c.phoneId, c.from,
-      "Tus próximos turnos. Elegí uno si querés cancelarlo:",
-      "Ver turnos", filas);
+      `Tus próximos ${voc(c).ts}. Elegí uno si querés cancelar:`,
+      "Ver opciones", filas);
 };
 
 const pedirCancelar = async (c, id) => {
   const t = await cargar(c, "turnos", id);
   if (!t || t.clienteId !== c.from) {
-    return sinOpciones(c, "No encontré ese turno.");
+    return sinOpciones(c, `No encontré ${voc(c).g.ese} ${voc(c).t}.`);
   }
   await wa.botones(c.phoneId, c.from,
       `¿Cancelás ${t.servicioNombre} del ${cuando(c, t.inicio)}?`,
@@ -199,23 +212,24 @@ const pedirCancelar = async (c, id) => {
 const cancelar = async (c, id) => {
   const t = await cargar(c, "turnos", id);
   if (!t || t.clienteId !== c.from) {
-    return sinOpciones(c, "No encontré ese turno.");
+    return sinOpciones(c, `No encontré ${voc(c).g.ese} ${voc(c).t}.`);
   }
   await col(c, "turnos").doc(id).update({
     estado: "cancelado",
     canceladoAt: FieldValue.serverTimestamp(),
   });
-  await say(c, "Listo, cancelamos tu turno.");
+  await say(c, `Listo, cancelamos tu ${voc(c).t}.`);
   return menu(c, "¿Te ayudo con algo más?");
 };
 
 const confirmarAsistencia = async (c, id) => {
   const t = await cargar(c, "turnos", id);
   if (!t || t.clienteId !== c.from) {
-    return sinOpciones(c, "No encontré ese turno.");
+    return sinOpciones(c, `No encontré ${voc(c).g.ese} ${voc(c).t}.`);
   }
   if (t.estado === "cancelado") {
-    return sinOpciones(c, "Ese turno ya estaba cancelado.");
+    const {g, t} = voc(c);
+    return sinOpciones(c, `${cap(g.ese)} ${t} ya estaba ${g.cancelado}.`);
   }
   await col(c, "turnos").doc(id).update({
     estado: "confirmado",
@@ -261,7 +275,7 @@ const procesar = async (c, msg, conv) => {
     case "mis_turnos": return misTurnos(c);
     case "cx": return pedirCancelar(c, a[0]);
     case "cxok": return cancelar(c, a[0]);
-    case "cxno": return menu(c, "Perfecto, tu turno sigue en pie.");
+    case "cxno": return menu(c, `Perfecto, tu ${voc(c).t} sigue en pie.`);
     case "rc": return confirmarAsistencia(c, a[0]);
     case "rx": return cancelar(c, a[0]);
     case "precios": return precios(c);

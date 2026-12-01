@@ -153,6 +153,22 @@
     let unsub = null;
     const cacheClientes = new Map();
 
+    // Vocabulario del rubro (guardado en la empresa al darla de alta).
+    const ETIQ_DEF = {
+      turno: {s: "turno", p: "turnos"},
+      profesional: {s: "profesional", p: "profesionales"},
+      servicio: {s: "servicio", p: "servicios"},
+      cliente: {s: "cliente", p: "clientes"},
+    };
+    const RUBROS = {
+      consultorio: ["Consultorio / salud", true],
+      peluqueria: ["Peluquería / estética", false],
+      gimnasio: ["Gimnasio / entrenamiento", false],
+      otro: ["Otro", false],
+    };
+    const et = () => ({...ETIQ_DEF, ...(emp?.etiquetas || {})});
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+
     // Crea elementos del DOM. Todo texto va como texto, nunca como HTML,
     // porque los nombres de clientes los escriben terceros.
     const h = (tag, props = {}, ...kids) => {
@@ -296,9 +312,16 @@
         phoneId: h("input", {inputmode: "numeric"}),
         email: h("input", {type: "email", required: true, autocomplete: "off"}),
         password: h("input", {type: "text", minlength: 8, required: true, autocomplete: "off"}),
+        rubro: h("select", {}, Object.entries(RUBROS).map(([k, [n]]) =>
+          h("option", {value: k}, n))),
         obras: h("input", {type: "checkbox"}),
         ejemplos: h("input", {type: "checkbox", checked: true}),
       };
+      f.rubro.value = "consultorio";
+      f.obras.checked = true;
+      f.rubro.addEventListener("change", () => {
+        f.obras.checked = RUBROS[f.rubro.value][1];
+      });
       const msg = h("p", {role: "status"});
       const boton = h("button", {type: "submit"}, "Crear empresa");
       return h("form", {
@@ -311,7 +334,8 @@
             const r = await httpsCallable(fns, "crearEmpresa")({
               nombre: f.nombre.value, direccion: f.direccion.value,
               phoneId: f.phoneId.value, email: f.email.value,
-              password: f.password.value, obrasSociales: f.obras.checked,
+              password: f.password.value, rubro: f.rubro.value,
+              obrasSociales: f.obras.checked,
               ejemplos: f.ejemplos.checked,
             });
             aviso(msg, `Empresa creada (${r.data.empresaId}). Acceso: ` +
@@ -336,6 +360,8 @@
       h("div", {class: "dos"},
           h("label", {}, "Email del administrador", f.email),
           h("label", {}, "Contraseña inicial (mínimo 8)", f.password)),
+      h("label", {}, "Rubro (define cómo se llaman las cosas en el bot)",
+          f.rubro),
       h("label", {class: "chk"}, f.obras, "Usa obras sociales"),
       h("label", {class: "chk"}, f.ejemplos,
           "Cargar servicios y profesional de ejemplo"),
@@ -388,7 +414,8 @@
 
     const cambiarEstado = async (t, estado) => {
       if (estado === "cancelado" &&
-          !confirm("¿Cancelar este turno? El cliente no recibe aviso automático.")) {
+          !confirm(`¿Cancelar ${et().turno.f ? "esta" : "este"} ${et().turno.s}? ` +
+            `${cap(et().cliente.s)} no recibe aviso automático.`)) {
         return;
       }
       const datos = {estado};
@@ -403,7 +430,7 @@
       try {
         await updateDoc(doc(db, `empresas/${eid}/turnos/${t.id}`), datos);
       } catch (e) {
-        alert("No se pudo actualizar el turno: " + e.message);
+        alert("No se pudo actualizar: " + e.message);
       }
     };
 
@@ -447,7 +474,7 @@
               items.map((t) => nombreDe(t.clienteId)));
           lista.replaceChildren(...(items.length ?
             items.map((t, i) => tarjetaTurno(t, nombres[i])) :
-            [h("p", {class: "vacio"}, "No hay turnos para este día.")]));
+            [h("p", {class: "vacio"}, `No hay ${et().turno.p} para este día.`)]));
         }, (err) => lista.replaceChildren(
             h("p", {class: "error"}, "No se pudo leer la agenda: " + err.message)));
       };
@@ -498,7 +525,7 @@
             }
           }}, "Guardar"),
           h("button", {class: "peligro", onclick: async () => {
-            if (!confirm(`¿Eliminar "${s.nombre}"? Los turnos ya dados se conservan.`)) return;
+            if (!confirm(`¿Eliminar "${s.nombre}"? Los ${et().turno.p} ya dados se conservan.`)) return;
             try {
               await deleteDoc(d.ref);
               recargar();
@@ -519,9 +546,9 @@
         const precio = h("input", {type: "number", min: 0, step: 500, value: 0});
         const msg = h("span", {role: "status"});
         el.replaceChildren(
-            h("h2", {}, "Servicios y precios"),
+            h("h2", {}, `${cap(et().servicio.p)} y precios`),
             ...snap.docs.map((d) => filaServicio(d, recargar)),
-            h("h2", {}, "Agregar servicio"),
+            h("h2", {}, `Agregar ${et().servicio.s}`),
             h("div", {class: "fila"},
                 h("label", {class: "ancho"}, "Nombre", nombre),
                 h("label", {}, "Duración (min)", dur),
@@ -539,7 +566,8 @@
                 msg),
             h("p", {class: "nota"},
                 "Los precios se muestran al instante en el bot. Para que un " +
-                "servicio se pueda reservar, asignalo a un profesional."));
+                `${et().servicio.s} se pueda reservar, asignalo a ` +
+                `${et().profesional.f ? "una" : "un"} ${et().profesional.s}.`));
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
@@ -582,7 +610,7 @@
               h("label", {}, "Especialidad o rol", esp)),
           h("label", {class: "chk"}, activo, "Activo (aparece para reservar)"),
           h("div", {},
-              h("strong", {}, "Servicios que realiza"),
+              h("strong", {}, `${cap(et().servicio.p)} que realiza`),
               h("div", {class: "servs"},
                   servs.length ?
                     servs.map((s) => h("label", {class: "chk"}, s.chk, s.nombre)) :
@@ -629,23 +657,23 @@
         ]);
         const msg = h("p", {role: "status"});
         el.replaceChildren(
-            h("h2", {}, "Profesionales y horarios"),
+            h("h2", {}, `${cap(et().profesional.p)} y horarios`),
             ...ps.docs.map((d) => tarjetaProfesional(d, ss.docs)),
             h("button", {class: "sec", onclick: async () => {
               try {
                 await addDoc(col("profesionales"), {
-                  nombre: "Nuevo profesional", especialidad: "",
+                  nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
                   serviciosIds: [], horarios: [], activo: true,
                 });
                 recargar();
               } catch (e) {
                 aviso(msg, "No se pudo agregar: " + e.message);
               }
-            }}, "Agregar profesional"),
+            }}, `Agregar ${et().profesional.s}`),
             msg,
             h("p", {class: "nota"},
-                "Los cambios se aplican al instante en el bot. Un profesional " +
-                "sin servicios o sin horarios no ofrece turnos."));
+                "Los cambios se aplican al instante en el bot. Sin " +
+                `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}.`));
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
@@ -705,8 +733,8 @@
       $app.replaceChildren();
       const secciones = [
         ["agenda", "Agenda", vistaAgenda],
-        ["servicios", "Servicios", vistaServicios],
-        ["profesionales", "Profesionales", vistaProfesionales],
+        ["servicios", cap(et().servicio.p), vistaServicios],
+        ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
 

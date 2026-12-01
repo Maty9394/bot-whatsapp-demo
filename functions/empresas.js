@@ -1,5 +1,7 @@
 const {FieldValue} = require("firebase-admin/firestore");
 
+const {RUBROS} = require("./rubros");
+
 const POLITICA_URL = "https://bot-whatsapp-demo-9c4c8.web.app/privacidad.html";
 const ZONA_DEFAULT = "America/Argentina/Buenos_Aires";
 
@@ -12,9 +14,9 @@ const slug = (s) => s
     .toLowerCase().replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "").slice(0, 40);
 
-const bienvenida = (nombre) =>
+const bienvenida = (nombre, turnos) =>
   `¡Hola! Soy el asistente virtual de ${nombre}. Al continuar aceptás que ` +
-  "usemos tu número y nombre solo para gestionar tus turnos. " +
+  `usemos tu número y nombre solo para gestionar tus ${turnos}. ` +
   `Más info: ${POLITICA_URL}`;
 
 const zonaValida = (z) => {
@@ -33,6 +35,10 @@ const validar = (d) => {
   const phoneId = String(d.phoneId || "").trim();
   const zona = String(d.zonaHoraria || ZONA_DEFAULT);
   const id = slug(nombre);
+  const rubro = String(d.rubro || "otro");
+  if (!RUBROS[rubro]) {
+    throw fallo("invalid-argument", "El rubro no es válido.");
+  }
 
   if (nombre.length < 3 || nombre.length > 80 || !id) {
     throw fallo("invalid-argument",
@@ -53,27 +59,27 @@ const validar = (d) => {
     throw fallo("invalid-argument", "La zona horaria no es válida.");
   }
   return {
-    id, nombre, email, password, phoneId, zona,
+    id, nombre, email, password, phoneId, zona, rubro,
     direccion: String(d.direccion || "").trim().slice(0, 120),
   };
 };
 
-const cargarEjemplos = (batch, ref, conObras) => {
-  batch.set(ref.collection("servicios").doc("consulta"),
-      {nombre: "Consulta", duracionMin: 30, precio: 20000});
-  batch.set(ref.collection("servicios").doc("control"),
-      {nombre: "Control", duracionMin: 15, precio: 12000});
+const cargarEjemplos = (batch, ref, rubro, conObras) => {
+  const ej = RUBROS[rubro].ejemplos;
+  ej.servicios.forEach(([id, nombre, duracionMin, precio]) =>
+    batch.set(ref.collection("servicios").doc(id),
+        {nombre, duracionMin, precio}));
   batch.set(ref.collection("profesionales").doc("ejemplo"), {
-    nombre: "Profesional de ejemplo",
-    especialidad: "General",
-    serviciosIds: ["consulta", "control"],
+    nombre: ej.profesional[0],
+    especialidad: ej.profesional[1],
+    serviciosIds: ej.servicios.map((x) => x[0]),
     horarios: [1, 2, 3, 4, 5].map((dia) =>
       ({dia, desde: "09:00", hasta: "13:00"})),
     activo: true,
   });
   if (conObras) {
     ["OSDE", "Swiss Medical", "Galeno"].forEach((nombre) =>
-      batch.set(ref.collection("obrasSociales").doc(),
+      batch.set(ref.collection("obrasSociales").doc(slug(nombre)),
           {nombre, aceptada: true}));
   }
 };
@@ -115,7 +121,9 @@ const altaEmpresa = async (db, auth, datos) => {
     nombre: v.nombre,
     direccion: v.direccion,
     zonaHoraria: v.zona,
-    bienvenida: bienvenida(v.nombre),
+    rubro: v.rubro,
+    etiquetas: RUBROS[v.rubro].etiquetas,
+    bienvenida: bienvenida(v.nombre, RUBROS[v.rubro].etiquetas.turno.p),
     obrasSociales: datos.obrasSociales === true,
     activa: true,
     creadaAt: FieldValue.serverTimestamp(),
@@ -123,7 +131,7 @@ const altaEmpresa = async (db, auth, datos) => {
   if (v.phoneId) batch.set(db.doc(`numeros/${v.phoneId}`), {empresaId: id});
   batch.set(db.doc(`usuarios/${user.uid}`), {empresaId: id, rol: "admin"});
   if (datos.ejemplos === true) {
-    cargarEjemplos(batch, ref, datos.obrasSociales === true);
+    cargarEjemplos(batch, ref, v.rubro, datos.obrasSociales === true);
   }
 
   try {
