@@ -183,43 +183,63 @@
     }
     textarea:focus { outline: none; border-color: var(--marca); box-shadow: 0 0 0 3px var(--marca-suave); }
     input[type=search] { width: 100%; margin-bottom: 12px; }
-    .ficha { display: grid; gap: 12px; margin-top: 14px; }
-    .ficha label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
-    .ficha h2 { margin: 6px 0 0; }
-    .ficha-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .ficha-cab small { color: var(--tenue); display: block; }
-    .resumen { display: flex; gap: 8px; flex-wrap: wrap; }
-    .dato { background: #f3f5f8; border-radius: 8px; padding: 6px 12px; font-size: .9rem; color: var(--tenue); }
-    .dato b { color: var(--tinta); font-size: 1.05rem; margin-right: 3px; }
-    .dato.alerta { background: var(--rojo-suave); color: var(--rojo); }
-    .dato.alerta b { color: var(--rojo); }
-    .historial { display: grid; }
-    .hist {
-      display: grid; grid-template-columns: 110px 1fr auto; gap: 10px;
-      padding: 8px 0; border-top: 1px solid var(--linea); align-items: center; font-size: .93rem;
+    .avatar {
+      display: inline-grid; place-items: center; border-radius: 50%; color: #fff;
+      font-weight: 650; flex: none; letter-spacing: .02em;
     }
+    .ficha { display: grid; gap: 0; }
+    .ficha-id { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 8px 0 16px; }
+    .ficha-id strong { font-size: 1.1rem; margin-top: 6px; }
+    .ficha-id small { color: var(--tenue); }
+    .ficha-id .etiquetas { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 4px 0; }
+    .ficha-id button { margin-top: 8px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 16px; }
+    .stat { background: #f3f5f8; border-radius: 10px; padding: 10px 12px; display: grid; gap: 0; }
+    .stat b { font-size: 1.4rem; line-height: 1.2; font-weight: 650; }
+    .stat span { color: var(--tenue); font-size: .82rem; }
+    .stat.alerta { background: var(--rojo-suave); }
+    .stat.alerta b, .stat.alerta span { color: var(--rojo); }
+    .ficha-sec { border-top: 1px solid var(--linea); padding: 14px 0; display: grid; gap: 10px; }
+    .ficha-sec h3 { margin: 0; font-size: .86rem; font-weight: 650; color: var(--tenue); }
+    .ficha-sec label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
+    .proximo { display: grid; gap: 3px; background: var(--marca-suave); border-radius: 10px; padding: 10px 12px; }
+    .proximo span:not(.badge) { color: var(--tenue); font-size: .92rem; }
+    .proximo .badge { justify-self: start; margin-top: 4px; background: #fff; }
+    .historial { display: grid; position: relative; padding-left: 16px; }
+    .historial::before { content: ""; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 2px; background: var(--linea); }
+    .hist { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 0; font-size: .9rem; align-items: center; }
+    .hist::before { content: ""; position: absolute; left: -17px; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: #9aa6b2; box-shadow: 0 0 0 3px var(--papel); }
+    .hist.reservado::before { background: var(--ambar); }
+    .hist.confirmado::before { background: var(--marca); }
+    .hist.asistio::before { background: var(--azul); }
     .hist .hf { font-variant-numeric: tabular-nums; font-weight: 600; }
-    .hist.cancelado span:not(.badge) { color: var(--tenue); text-decoration: line-through; }
+    .hist .hd { grid-column: 1; color: var(--tenue); font-size: .85rem; }
+    .hist .badge { grid-column: 2; grid-row: 1 / 3; }
+    .hist.cancelado .hd, .hist.cancelado .hf { color: var(--tenue); text-decoration: line-through; }
     .hist.confirmado .badge, .badge.est-confirmado { background: var(--marca-suave); color: var(--marca); }
     .hist.reservado .badge, .badge.est-reservado { background: var(--ambar-suave); color: var(--ambar); }
     .hist.asistio .badge, .badge.est-asistio { background: #e6eefb; color: var(--azul); }
     .hist.ausente .badge, .hist.cancelado .badge, .badge.est-cancelado, .badge.est-ausente { background: var(--rojo-suave); color: var(--rojo); }
+    .ficha-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ficha-cab small { color: var(--tenue); display: block; }
+    .pagina-ficha { max-width: 420px; margin-top: 16px; }
 
     /* Chats */
     #app.ancho { max-width: 1200px; }
     .chats {
-      display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 210px);
+      display: grid; grid-template-columns: 300px 1fr 330px; height: calc(100vh - 210px);
       min-height: 420px; background: var(--papel); border: 1px solid var(--linea);
       border-radius: var(--radio); overflow: hidden;
     }
     .chats-lista { overflow-y: auto; border-right: 1px solid var(--linea); }
     .chat-item {
-      display: block; width: 100%; text-align: left; background: none; color: inherit;
+      display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; color: inherit;
       border: none; border-bottom: 1px solid var(--linea); border-radius: 0; padding: 12px 14px;
       font-weight: 400;
     }
     .chat-item:hover { background: #f6f8fa; border-color: var(--linea); }
     .chat-item.activo { background: var(--marca-suave); }
+    .ci-cuerpo { flex: 1; min-width: 0; }
     .ci-cab, .ci-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .ci-cab small { color: var(--tenue); }
     .ci-txt { color: var(--tenue); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
@@ -231,8 +251,9 @@
     .cc-nombre { flex: 1; min-width: 120px; }
     .cc-nombre small { color: var(--tenue); display: block; }
     .atras { display: none; }
-    .ficha-lado.visible { max-height: 45%; overflow-y: auto; padding: 0 12px 12px; border-bottom: 1px solid var(--linea); background: #fafbfc; }
-    .ficha-lado .card { border: none; background: none; padding: 8px 0; }
+    .ficha-lado { border-left: 1px solid var(--linea); overflow-y: auto; padding: 16px; background: var(--papel); }
+    .ficha-lado:empty::before { content: "Elegí una conversación para ver la ficha."; color: var(--tenue); font-size: .92rem; }
+    .cerrar-ficha, .btn-ficha { display: none; }
     .msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #f3f5f8; }
     .msg { max-width: 75%; display: grid; gap: 2px; }
     .msg .txt { padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid var(--linea); }
@@ -298,7 +319,16 @@
 
     nav { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
     nav button { white-space: nowrap; }
+    @media (max-width: 1099px) {
+      .chats { grid-template-columns: 300px 1fr; }
+      .ficha-lado { display: none; position: absolute; top: 0; right: 0; bottom: 0; width: 340px; z-index: 5; box-shadow: -12px 0 30px rgba(0,0,0,.12); }
+      .chats { position: relative; }
+      .chats.ver-ficha .ficha-lado { display: block; }
+      .btn-ficha, .cerrar-ficha { display: inline-block; }
+      .cerrar-ficha { margin-bottom: 8px; }
+    }
     @media (max-width: 700px) {
+      .ficha-lado { width: 100%; }
       .chats { grid-template-columns: 1fr; height: calc(100vh - 190px); }
       .chats .chats-detalle { display: none; }
       .chats.abierto .chats-lista { display: none; }
@@ -1146,8 +1176,21 @@
     const fmtFechaHora = (ts) => `${fmtFecha(ts)} ${hora(ts)}`;
     const nombreOTel = (nombre, tel) => nombre || `+${tel}`;
 
+    const PALETA = ["#0a6b50", "#2457a6", "#8a4fb3", "#b7791f", "#b42318", "#0f7b8a"];
+    const avatar = (nombre, tel, tam = 40) => {
+      const base = (nombre || "").trim();
+      const ini = base ? base.split(/\s+/).slice(0, 2)
+          .map((p) => p[0].toUpperCase()).join("") : "#";
+      const color = PALETA[Number(String(tel).slice(-2)) % PALETA.length];
+      return h("span", {
+        class: "avatar", "aria-hidden": "true",
+        style: `width:${tam}px;height:${tam}px;background:${color};` +
+          `font-size:${Math.round(tam * 0.38)}px`,
+      }, ini);
+    };
+
     const fichaCliente = async (tel, alChat) => {
-      const caja = h("div", {class: "card ficha"},
+      const caja = h("div", {class: "ficha"},
           h("p", {class: "nota"}, "Cargando…"));
       try {
         const [c, ts] = await Promise.all([
@@ -1158,54 +1201,69 @@
         const turnos = ts.docs.map((d) => ({id: d.id, ...d.data()}))
             .sort((a, b) => b.inicio.toMillis() - a.inicio.toMillis());
         const cuenta = (e) => turnos.filter((t) => t.estado === e).length;
+        const yo = analizar(turnos, [{id: tel, ...datos}])[0];
+        const etiquetas = GRUPOS()
+            .filter(([id, , , f]) => !["todos", "proximos"].includes(id) && f(yo))
+            .map(([, nombre]) => nombre);
+        const prox = turnos.filter((t) =>
+          ["reservado", "confirmado"].includes(t.estado) &&
+          t.inicio.toMillis() > Date.now())
+            .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis())[0];
 
         const nombre = h("input", {value: datos.nombre || "", maxlength: 60});
         const notas = h("textarea", {rows: 3, maxlength: 500,
           placeholder: "Notas internas (no las ve el cliente)"}, datos.notas || "");
         const msg = h("span", {role: "status"});
-        const puedeEditar = c.exists();
+        const stat = (n, texto, alerta) => h("div", {class: "stat" + (alerta ? " alerta" : "")},
+            h("b", {}, n), h("span", {}, texto));
 
         caja.replaceChildren(
-            h("div", {class: "ficha-cab"},
-                h("div", {},
-                    h("strong", {}, nombreOTel(datos.nombre, tel)),
-                    h("small", {}, `+${tel}`)),
+            h("div", {class: "ficha-id"},
+                avatar(datos.nombre, tel, 64),
+                h("strong", {}, nombreOTel(datos.nombre, tel)),
+                h("small", {}, `+${tel}`),
+                etiquetas.length ? h("div", {class: "etiquetas"},
+                    etiquetas.map((e) => h("span", {class: "pill mal"}, e))) : [],
                 alChat ? h("button", {class: "sec", onclick: () => alChat(tel)},
                     "Abrir chat") : []),
-            h("div", {class: "resumen"},
-                h("span", {class: "dato"}, h("b", {}, turnos.length),
-                    ` ${et().turno.p}`),
-                h("span", {class: "dato"}, h("b", {}, cuenta("asistio")),
-                    " asistió"),
-                h("span", {class: "dato" + (cuenta("cancelado") >= 2 ? " alerta" : "")},
-                    h("b", {}, cuenta("cancelado")), " canceló"),
-                h("span", {class: "dato" + (cuenta("ausente") ? " alerta" : "")},
-                    h("b", {}, cuenta("ausente")), " no vino")),
-            ...(puedeEditar ? [
-              h("label", {}, "Nombre", nombre),
-              h("label", {}, "Notas", notas),
-              h("div", {class: "acciones"},
-                  h("button", {onclick: async () => {
-                    if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
-                    try {
-                      await updateDoc(c.ref, {
-                        nombre: nombre.value.trim(), notas: notas.value.trim(),
-                      });
-                      cacheClientes.delete(tel);
-                      aviso(msg, "Guardado ✓", true);
-                    } catch (e) {
-                      aviso(msg, "No se pudo guardar: " + e.message);
-                    }
-                  }}, "Guardar"), msg),
-            ] : [h("p", {class: "nota"},
-                `Todavía no cargó su nombre en el bot.`)]),
-            h("h2", {}, `Historial de ${et().turno.p}`),
-            turnos.length ? h("div", {class: "historial"}, turnos.slice(0, 15).map(
-                (t) => h("div", {class: `hist ${t.estado}`},
-                    h("span", {class: "hf"}, fmtFechaHora(t.inicio)),
-                    h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
-                    h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado)))) :
-              h("p", {class: "nota"}, `Todavía no tiene ${et().turno.p}.`));
+            h("div", {class: "stats"},
+                stat(turnos.length, cap(et().turno.p)),
+                stat(cuenta("asistio"), "Asistió"),
+                stat(cuenta("cancelado"), "Canceló", cuenta("cancelado") >= 2),
+                stat(cuenta("ausente"), "No vino", cuenta("ausente") > 0)),
+            prox ? h("div", {class: "ficha-sec"},
+                h("h3", {}, `Próximo ${et().turno.s}`),
+                h("div", {class: "proximo"},
+                    h("b", {}, fmtFechaHora(prox.inicio)),
+                    h("span", {}, `${prox.servicioNombre} · ${prox.profesionalNombre}`),
+                    h("span", {class: `badge est-${prox.estado}`},
+                        ETIQUETA[prox.estado] || prox.estado))) : [],
+            c.exists() ? h("div", {class: "ficha-sec"},
+                h("h3", {}, "Datos"),
+                h("label", {}, "Nombre", nombre),
+                h("label", {}, "Notas", notas),
+                h("div", {class: "acciones"},
+                    h("button", {onclick: async () => {
+                      if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                      try {
+                        await updateDoc(c.ref, {
+                          nombre: nombre.value.trim(), notas: notas.value.trim(),
+                        });
+                        cacheClientes.delete(tel);
+                        aviso(msg, "Guardado ✓", true);
+                      } catch (e) {
+                        aviso(msg, "No se pudo guardar: " + e.message);
+                      }
+                    }}, "Guardar"), msg)) :
+              h("p", {class: "nota"}, "Todavía no cargó su nombre en el bot."),
+            h("div", {class: "ficha-sec"},
+                h("h3", {}, `Historial de ${et().turno.p}`),
+                turnos.length ? h("div", {class: "historial"}, turnos.slice(0, 15).map(
+                    (t) => h("div", {class: `hist ${t.estado}`},
+                        h("span", {class: "hf"}, fmtFechaHora(t.inicio)),
+                        h("span", {class: "hd"}, `${t.servicioNombre} · ${t.profesionalNombre}`),
+                        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado)))) :
+                  h("p", {class: "nota"}, `Todavía no tiene ${et().turno.p}.`)));
       } catch (e) {
         caja.replaceChildren(h("p", {class: "error"},
             "No se pudo cargar la ficha: " + e.message));
@@ -1515,7 +1573,9 @@
       const chips = h("div", {class: "chips"});
       const lista = h("div", {class: "chats-lista"});
       const detalle = h("div", {class: "chats-detalle"});
-      const raiz = h("div", {class: "chats" + (tel ? " abierto" : "")}, lista, detalle);
+      const fichaLado = h("aside", {class: "ficha-lado"});
+      const raiz = h("div", {class: "chats" + (tel ? " abierto" : "")},
+          lista, detalle, fichaLado);
 
       const pintarVacio = () => detalle.replaceChildren(
           h("p", {class: "vacio"}, "Elegí una conversación de la lista."));
@@ -1527,13 +1587,15 @@
             class: "chat-item" + (c.id === tel ? " activo" : ""),
             onclick: () => abrir(c.id),
           },
-          h("div", {class: "ci-cab"},
-              h("strong", {}, nombreOTel(nombres[i], c.id)),
-              c.ultimoAt ? h("small", {}, fmtFecha(c.ultimoAt)) : []),
-          h("div", {class: "ci-pie"},
-              h("span", {class: "ci-txt"}, c.ultimoTexto || ""),
-              c.noLeidos > 0 ? h("span", {class: "nl"}, String(c.noLeidos)) : [],
-              c.derivada ? h("span", {class: "tag"}, "Persona") : []))) :
+          avatar(nombres[i], c.id, 40),
+          h("div", {class: "ci-cuerpo"},
+              h("div", {class: "ci-cab"},
+                  h("strong", {}, nombreOTel(nombres[i], c.id)),
+                  c.ultimoAt ? h("small", {}, fmtFecha(c.ultimoAt)) : []),
+              h("div", {class: "ci-pie"},
+                  h("span", {class: "ci-txt"}, c.ultimoTexto || ""),
+                  c.noLeidos > 0 ? h("span", {class: "nl"}, String(c.noLeidos)) : [],
+                  c.derivada ? h("span", {class: "tag"}, "Persona") : [])))) :
           [h("p", {class: "vacio"}, "Todavía no hay conversaciones.")]));
       };
 
@@ -1566,7 +1628,7 @@
         const err = h("p", {role: "alert"});
         const enviar = h("button", {}, "Enviar");
         const toggle = h("button", {class: "sec"});
-        const ficha = h("div", {class: "ficha-lado"});
+        const estadoTxt = h("small", {});
         const atras = h("button", {class: "sec atras", onclick: () => {
           raiz.classList.remove("abierto");
           tel = null;
@@ -1582,7 +1644,8 @@
             "Pasaron más de 24 horas desde el último mensaje del cliente: " +
             "WhatsApp solo deja responder cuando él escribe.";
           toggle.textContent = cc.derivada ? "Devolver al bot" : "Tomar el chat";
-          toggle.title = cc.derivada ? "Atiende una persona" : "Atiende el bot";
+          estadoTxt.textContent = cc.derivada ? "Atiende una persona" :
+            "Atiende el bot";
         };
         toggle.addEventListener("click", async () => {
           const cc = convs.find((x) => x.id === id) || {};
@@ -1635,20 +1698,21 @@
         });
 
         detalle.replaceChildren(
-            h("div", {class: "chat-cab"}, atras,
+            h("div", {class: "chat-cab"}, atras, avatar(nombre, id, 36),
                 h("div", {class: "cc-nombre"},
                     h("strong", {}, nombreOTel(nombre, id)),
-                    h("small", {}, `+${id}`)),
+                    estadoTxt),
                 toggle,
-                h("button", {class: "sec", onclick: async () => {
-                  ficha.replaceChildren(await fichaCliente(id));
-                  ficha.classList.toggle("visible");
-                  if (!ficha.classList.contains("visible")) ficha.replaceChildren();
-                }}, "Ficha")),
-            ficha, msgs,
+                h("button", {class: "sec btn-ficha", onclick: () =>
+                  raiz.classList.toggle("ver-ficha")}, "Ficha")),
+            msgs,
             h("div", {class: "composer"}, aviso24, chips, texto,
                 h("div", {class: "acciones"}, enviar), err));
         refrescarEstado();
+        const cerrar = h("button", {class: "sec cerrar-ficha",
+          onclick: () => raiz.classList.remove("ver-ficha")}, "Cerrar");
+        fichaLado.replaceChildren(cerrar);
+        fichaCliente(id).then((f) => fichaLado.replaceChildren(cerrar, f));
 
         unsubMsgs = onSnapshot(
             query(collection(db, `empresas/${eid}/conversaciones/${id}/mensajes`),
@@ -1854,8 +1918,9 @@
                 h("button", {class: "sec", onclick: () => irA("chats", t.clienteId)},
                     "Abrir chat"),
                 h("button", {class: "sec", onclick: async () => {
-                  detalle.replaceChildren(await fichaCliente(t.clienteId,
-                      (tel) => irA("chats", tel)));
+                  detalle.replaceChildren(h("div", {class: "card pagina-ficha"},
+                      await fichaCliente(t.clienteId,
+                          (tel) => irA("chats", tel))));
                 }}, "Ver ficha"),
                 h("button", {class: "link", onclick: () => detalle.replaceChildren()},
                     "Cerrar"))));
@@ -1997,8 +2062,8 @@
                 (b.ultimo || b.proximo || 0) - (a.ultimo || a.proximo || 0));
           lista.replaceChildren(...(items.length ? items.map((x) =>
             h("button", {class: "cliente-fila", onclick: async () => {
-              ficha.replaceChildren(await fichaCliente(x.tel,
-                  (tel) => irA("chats", tel)));
+              ficha.replaceChildren(h("div", {class: "card pagina-ficha"},
+                  await fichaCliente(x.tel, (tel) => irA("chats", tel))));
               ficha.scrollIntoView({behavior: "smooth", block: "nearest"});
             }},
             h("div", {class: "cf-nom"}, h("strong", {}, nombreOTel(x.nombre, x.tel)),
