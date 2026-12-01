@@ -20,6 +20,7 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
 
   const msg = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
   if (msg?.type === "text") {
+    const to = msg.from.replace(/^549/, "54");
     const r = await fetch(
         `https://graph.facebook.com/v25.0/${PHONE_ID}/messages`, {
           method: "POST",
@@ -29,7 +30,7 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
           },
           body: JSON.stringify({
             messaging_product: "whatsapp",
-            to: msg.from,
+            to: to,
             text: {body: "¡Hola! Recibí: " + msg.text.body},
           }),
         });
