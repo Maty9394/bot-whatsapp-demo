@@ -202,6 +202,22 @@ const cancelar = async (c, id) => {
   return menu(c, "¿Te ayudo con algo más?");
 };
 
+const confirmarAsistencia = async (c, id) => {
+  const t = await cargar(c, "turnos", id);
+  if (!t || t.pacienteId !== c.from) {
+    return sinOpciones(c, "No encontré ese turno.");
+  }
+  if (t.estado === "cancelado") {
+    return sinOpciones(c, "Ese turno ya estaba cancelado.");
+  }
+  await col(c, "turnos").doc(id).update({
+    estado: "confirmado",
+    confirmadoAt: FieldValue.serverTimestamp(),
+  });
+  return say(c, "¡Gracias por confirmar! Te esperamos el " +
+    `${cuando(c, t.inicio)} en ${c.cons.direccion}.`);
+};
+
 const procesar = async (c, msg, conv) => {
   if (!conv) {
     await say(c, c.cons.bienvenida);
@@ -239,6 +255,8 @@ const procesar = async (c, msg, conv) => {
     case "cx": return pedirCancelar(c, a[0]);
     case "cxok": return cancelar(c, a[0]);
     case "cxno": return menu(c, "Perfecto, tu turno sigue en pie.");
+    case "rc": return confirmarAsistencia(c, a[0]);
+    case "rx": return cancelar(c, a[0]);
     case "precios": return precios(c);
     case "secretaria":
       await say(c, "Listo, avisamos a la secretaría. Te responde por este " +
