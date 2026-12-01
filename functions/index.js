@@ -5,14 +5,18 @@ const {initializeApp} = require("firebase-admin/app");
 const {getAuth} = require("firebase-admin/auth");
 const {getFirestore, FieldValue} = require("firebase-admin/firestore");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
-const {TOKEN} = require("./wa");
+const wa = require("./wa");
+const {TOKEN} = wa;
 const {procesar} = require("./flujo");
 const {enviarRecordatorios} = require("./recordatorios");
 const {altaEmpresa} = require("./empresas");
+const {textoEntrante, guardar, crearRegistro} = require("./registro");
+const {enviarComoAgente} = require("./bandeja");
 
 initializeApp();
 const db = getFirestore();
 const VERIFY = defineSecret("WA_VERIFY_TOKEN");
+wa.registrar(crearRegistro(db));
 
 exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
   if (req.method === "GET") {
@@ -61,6 +65,11 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
   const raw = (msg.text?.body || "").trim();
   logger.info("Mensaje", {eid, tipo: msg.type, opcion});
 
+  // Guarda el mensaje del cliente para la bandeja del panel
+  await guardar(db, eid, from, {
+    dir: "in", origen: "cliente", texto: textoEntrante(msg),
+  });
+
   // Si está derivada a una persona, el bot calla salvo que pida el menú
   const pideMenu = ["menu", "menú"].includes(raw.toLowerCase());
   if (conv?.derivada && !opcion && !pideMenu) {
@@ -101,5 +110,18 @@ exports.crearEmpresa = onCall(async (req) => {
     if (e.code && e.http) throw new HttpsError(e.http, e.message);
     logger.error("Error al crear empresa", {message: e.message});
     throw new HttpsError("internal", "No se pudo crear la empresa.");
+  }
+});
+
+// Escribir a un cliente desde el panel (bandeja de chats).
+exports.enviarMensaje = onCall({secrets: [TOKEN]}, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await enviarComoAgente(db, uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error al enviar mensaje", {message: e.message});
+    throw new HttpsError("internal", "No se pudo enviar el mensaje.");
   }
 });

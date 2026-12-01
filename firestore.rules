@@ -44,12 +44,25 @@ service cloud.firestore {
           ]);
       }
 
+      // El personal puede corregir el nombre y anotar notas del cliente.
       match /clientes/{id} {
         allow read: if puede(eid);
+        allow update: if puede(eid) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['nombre', 'notas']);
       }
 
+      // Bandeja de chats: se lee todo; solo se puede marcar como leida y
+      // pasar el chat a una persona o devolverlo al bot.
       match /conversaciones/{id} {
         allow read: if puede(eid);
+        allow update: if puede(eid) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['derivada', 'noLeidos']);
+
+        match /mensajes/{mid} {
+          allow read: if puede(eid);
+        }
       }
 
       match /profesionales/{id} {
