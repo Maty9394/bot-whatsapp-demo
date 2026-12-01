@@ -1,0 +1,53 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // El personal de un consultorio es quien tiene un documento en
+    // /usuarios/{uid} con el id de ese consultorio.
+    function esStaff(cid) {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+          .data.consultorioId == cid;
+    }
+
+    match /usuarios/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /consultorios/{cid} {
+      allow read: if esStaff(cid);
+
+      match /turnos/{id} {
+        allow read: if esStaff(cid);
+        allow update: if esStaff(cid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'estado', 'confirmadoAt', 'canceladoAt', 'canceladoPor',
+            'atendidoAt'
+          ]);
+      }
+
+      match /pacientes/{id} {
+        allow read: if esStaff(cid);
+      }
+
+      match /conversaciones/{id} {
+        allow read: if esStaff(cid);
+      }
+
+      match /profesionales/{id} {
+        allow read: if esStaff(cid);
+      }
+
+      match /practicas/{id} {
+        allow read, write: if esStaff(cid);
+      }
+
+      match /obrasSociales/{id} {
+        allow read, write: if esStaff(cid);
+      }
+    }
+
+    // Todo lo demas (numeros, procesados, etc.) solo lo toca el backend.
+  }
+}
