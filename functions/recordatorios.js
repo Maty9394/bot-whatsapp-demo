@@ -12,7 +12,7 @@ const componentes = (nombre, d, cuando, turnoId) => [
     type: "body",
     parameters: [
       {type: "text", text: nombre},
-      {type: "text", text: d.practicaNombre},
+      {type: "text", text: d.servicioNombre},
       {type: "text", text: d.profesionalNombre},
       {type: "text", text: cuando},
     ],
@@ -39,15 +39,16 @@ const enviarRecordatorios = async (db) => {
   const desde = Timestamp.fromMillis(ahora + (HORAS_ANTES - 1) * 3600000);
   const hasta = Timestamp.fromMillis(ahora + HORAS_ANTES * 3600000);
 
-  const consultorios = await db.collection("consultorios").get();
-  for (const cons of consultorios.docs) {
-    const zona = cons.data().zonaHoraria;
+  const empresas = await db.collection("empresas").get();
+  for (const emp of empresas.docs) {
+    if (emp.data().activa === false) continue;
+    const zona = emp.data().zonaHoraria;
     const num = await db.collection("numeros")
-        .where("consultorioId", "==", cons.id).limit(1).get();
+        .where("empresaId", "==", emp.id).limit(1).get();
     if (num.empty) continue;
     const phoneId = num.docs[0].id;
 
-    const snap = await cons.ref.collection("turnos")
+    const snap = await emp.ref.collection("turnos")
         .where("inicio", ">=", desde)
         .where("inicio", "<", hasta).get();
 
@@ -55,13 +56,13 @@ const enviarRecordatorios = async (db) => {
       const d = t.data();
       if (d.estado !== "reservado" || d.recordatorioEnviado) continue;
 
-      const pac = await cons.ref.collection("pacientes")
-          .doc(d.pacienteId).get();
-      const nombre = pac.data()?.nombre || "paciente";
+      const pac = await emp.ref.collection("clientes")
+          .doc(d.clienteId).get();
+      const nombre = pac.data()?.nombre || "cliente";
       const cuando = DateTime.fromMillis(d.inicio.toMillis(), {zone: zona})
           .setLocale("es").toFormat("cccc dd/MM 'a las' HH:mm");
 
-      const ok = await wa.plantilla(phoneId, d.pacienteId, PLANTILLA, IDIOMA,
+      const ok = await wa.plantilla(phoneId, d.clienteId, PLANTILLA, IDIOMA,
           componentes(nombre, d, cuando, t.id));
       if (ok) {
         await t.ref.update({
@@ -69,7 +70,7 @@ const enviarRecordatorios = async (db) => {
           recordatorioAt: FieldValue.serverTimestamp(),
         });
       } else {
-        logger.warn("Recordatorio no enviado", {cid: cons.id, turno: t.id});
+        logger.warn("Recordatorio no enviado", {eid: emp.id, turno: t.id});
       }
     }
   }

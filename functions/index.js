@@ -1,12 +1,14 @@
-const {onRequest} = require("firebase-functions/v2/https");
+const {onRequest, onCall, HttpsError} = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const {defineSecret} = require("firebase-functions/params");
 const {initializeApp} = require("firebase-admin/app");
+const {getAuth} = require("firebase-admin/auth");
 const {getFirestore, FieldValue} = require("firebase-admin/firestore");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {TOKEN} = require("./wa");
 const {procesar} = require("./flujo");
 const {enviarRecordatorios} = require("./recordatorios");
+const {altaEmpresa} = require("./empresas");
 
 initializeApp();
 const db = getFirestore();
@@ -28,11 +30,17 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
   const from = msg.from;
 
   const num = await db.doc(`numeros/${phoneId}`).get();
-  if (!num.exists) {
-    logger.warn("Número sin consultorio", {phoneId});
+  const eid = num.data()?.empresaId;
+  if (!eid) {
+    logger.warn("Número sin empresa", {phoneId});
     return res.sendStatus(200);
   }
-  const cid = num.data().consultorioId;
+  const empSnap = await db.doc(`empresas/${eid}`).get();
+  const emp = empSnap.data();
+  if (!emp || emp.activa === false) {
+    logger.info("Empresa inexistente o pausada", {eid});
+    return res.sendStatus(200);
+  }
 
   // Evita procesar dos veces el mismo mensaje si Meta reintenta
   const msgId = msg.id.replace(/[^A-Za-z0-9._=-]/g, "_");
@@ -45,22 +53,21 @@ exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
     throw e;
   }
 
-  const convRef = db.doc(`consultorios/${cid}/conversaciones/${from}`);
+  const convRef = db.doc(`empresas/${eid}/conversaciones/${from}`);
   const conv = (await convRef.get()).data();
   const opcion = msg.interactive?.list_reply?.id ||
     msg.interactive?.button_reply?.id ||
     msg.button?.payload || "";
   const raw = (msg.text?.body || "").trim();
-  logger.info("Mensaje", {cid, tipo: msg.type, opcion});
+  logger.info("Mensaje", {eid, tipo: msg.type, opcion});
 
-  // Si está derivada a la secretaria, el bot calla salvo que pida el menú
+  // Si está derivada a una persona, el bot calla salvo que pida el menú
   const pideMenu = ["menu", "menú"].includes(raw.toLowerCase());
   if (conv?.derivada && !opcion && !pideMenu) {
     return res.sendStatus(200);
   }
 
-  const cons = (await db.doc(`consultorios/${cid}`).get()).data();
-  const c = {db, cid, phoneId, from, cons, opcion, raw};
+  const c = {db, eid, phoneId, from, emp, opcion, raw};
   const r = (await procesar(c, msg, conv)) || {};
 
   await convRef.set({
@@ -78,4 +85,21 @@ exports.recordatorios = onSchedule({
   secrets: [TOKEN],
 }, async () => {
   await enviarRecordatorios(db);
+});
+
+// Alta de una empresa nueva. Solo la puede usar el superadmin.
+exports.crearEmpresa = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  const yo = await db.doc(`usuarios/${uid}`).get();
+  if (yo.data()?.rol !== "superadmin") {
+    throw new HttpsError("permission-denied", "No tenés permiso.");
+  }
+  try {
+    return await altaEmpresa(db, getAuth(), req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error al crear empresa", {message: e.message});
+    throw new HttpsError("internal", "No se pudo crear la empresa.");
+  }
 });
