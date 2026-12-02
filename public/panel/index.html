@@ -499,6 +499,9 @@
     .turno.cancelado, .turno.ausente { border-left-color: #c3cbd4; }
     .inicio .card > h2, .principal h2 { display: flex; align-items: center; gap: 8px; }
     .inicio .card > h2::before { content: ""; width: 4px; height: 1.05em; border-radius: 2px; background: var(--marca); }
+    .prueba-msgs { flex: none; height: 280px; border: 1px solid var(--linea); border-radius: 12px; }
+    .prueba-barra { display: flex; gap: 8px; flex-wrap: wrap; }
+    .prueba-barra input { flex: 1 1 200px; }
     .faq { display: grid; gap: 10px; margin-bottom: 10px; }
     .faq label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
     .principal .card.prof, .principal .fila { border-top: 3px solid color-mix(in srgb, var(--marca) 55%, #fff); }
@@ -1428,14 +1431,82 @@
 
     /* ---------- Asistente con IA ---------- */
     const MAX_FAQ = 40;
+
+    // Chat de práctica: prueba el asistente sin escribir por WhatsApp.
+    const chatPractica = () => {
+      const historial = [];
+      const msgs = h("div", {class: "msgs prueba-msgs", tabindex: 0});
+      const texto = h("input", {maxlength: 300,
+        placeholder: `Escribí como lo haría ${et().cliente.f ? "una" : "un"} ${et().cliente.s}…`});
+      const err = h("p", {role: "alert"});
+      const enviar = h("button", {}, "Enviar");
+      const burb = (clase, t, nota) => h("div", {class: `msg ${clase}`},
+          h("div", {class: "txt"}, t), nota ? h("small", {}, nota) : []);
+      const pintarVacio = () => msgs.replaceChildren(h("p", {class: "nota"},
+          "Todavía no hay mensajes. Probá, por ejemplo, preguntar un precio."));
+      pintarVacio();
+
+      const mandar = async () => {
+        const t = texto.value.trim();
+        if (!t) return;
+        enviar.disabled = true;
+        err.textContent = "";
+        texto.value = "";
+        if (!historial.length) msgs.replaceChildren();
+        historial.push({role: "user", content: t});
+        msgs.append(burb("in", t));
+        msgs.scrollTop = msgs.scrollHeight;
+        try {
+          const r = await llamar("probarAsistente", {mensajes: [...historial]});
+          if (r.menu) {
+            historial.push({role: "assistant", content: "(mostró el menú)"});
+            msgs.append(burb("out ia", "Le mostraría el menú de opciones " +
+              "para sacar o cambiar un turno.", "Asistente IA"));
+          } else {
+            historial.push({role: "assistant", content: r.texto});
+            msgs.append(burb("out ia", r.texto, r.deriva ?
+              "Asistente IA · pasaría el chat a una persona" : "Asistente IA"));
+          }
+        } catch (e) {
+          historial.pop();
+          aviso(err, e.message || "No se pudo probar.");
+        } finally {
+          enviar.disabled = false;
+          msgs.scrollTop = msgs.scrollHeight;
+          texto.focus();
+        }
+      };
+      enviar.addEventListener("click", mandar);
+      texto.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          mandar();
+        }
+      });
+      return h("div", {class: "card faq"},
+          h("strong", {}, "Probá el asistente"),
+          h("p", {class: "nota", style: "margin:0"}, "Es una práctica: no se " +
+            "envía nada por WhatsApp. Cada prueba cuenta dentro del tope mensual."),
+          msgs,
+          h("div", {class: "prueba-barra"}, texto, enviar,
+              h("button", {class: "sec", onclick: () => {
+                historial.length = 0;
+                pintarVacio();
+              }}, "Empezar de nuevo")),
+          err);
+    };
     const vistaAsistente = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
       const recargar = () => vistaAsistente(el);
       try {
-        const [fq, aj] = await Promise.all([
+        const [fq, aj, pq] = await Promise.all([
           getDocs(col("conocimiento")),
           getDoc(doc(db, `empresas/${eid}/ajustes/ia`)),
+          getDocs(col("iaPendientes")),
         ]);
+        const pendientes = pq.docs.map((d) => ({ref: d.ref, ...d.data()}))
+            .sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0))
+            .slice(0, 20);
         const ajustes = aj.exists() ? aj.data() : {};
         const tono = h("select", {},
             h("option", {value: "cercano", selected: ajustes.tono !== "formal"},
@@ -1447,8 +1518,8 @@
             "teléfono. Se paga en efectivo o transferencia."}, ajustes.extra || "");
         const msgAj = h("p", {role: "status"});
 
-        const fila = (d) => {
-          const f = d ? d.data() : {};
+        const fila = (d, previa = "", alGuardar = recargar) => {
+          const f = d ? d.data() : {pregunta: previa};
           const p = h("input", {value: f.pregunta || "", maxlength: 150,
             placeholder: "Pregunta. Ej: ¿Hay estacionamiento?"});
           const r = h("textarea", {rows: 2, maxlength: 500,
@@ -1469,7 +1540,7 @@
                     try {
                       if (d) await updateDoc(d.ref, datos);
                       else await addDoc(col("conocimiento"), datos);
-                      recargar();
+                      await alGuardar();
                     } catch (e) {
                       aviso(msg, "No se pudo guardar: " + e.message);
                     }
@@ -1490,6 +1561,7 @@
                     `${emp.obrasSociales ? "obras sociales, " : ""}más lo que ` +
                     "cargues acá. Si no sabe algo, pasa el chat a una persona " +
                     "del equipo. No saca ni cancela turnos: para eso usa el menú.")),
+            chatPractica(),
             h("h2", {}, "Cómo habla"),
             h("div", {class: "card faq"},
                 h("label", {}, "Tono", tono),
@@ -1510,6 +1582,29 @@
             h("p", {class: "nota"}, "Cargá lo que más te preguntan. Respondé como " +
               "querés que conteste el asistente: lo va a decir con sus palabras."),
             ...fq.docs.map(fila),
+            ...(pendientes.length ? [
+              h("h2", {}, "Preguntas que no supo responder"),
+              h("p", {class: "nota"}, `Esto preguntaron ${et().cliente.p} y el ` +
+                "asistente derivó a una persona. Respondé la pregunta para que " +
+                "la próxima vez conteste solo."),
+              ...pendientes.map((x) => {
+                const caja = h("div", {class: "card faq"});
+                const abrirForm = () => caja.replaceWith(
+                    fila(null, x.pregunta, async () => {
+                      await deleteDoc(x.ref);
+                      recargar();
+                    }));
+                caja.replaceChildren(
+                    h("strong", {}, x.pregunta),
+                    h("div", {class: "acciones"},
+                        h("button", {onclick: abrirForm}, "Responder"),
+                        h("button", {class: "peligro", onclick: async () => {
+                          await deleteDoc(x.ref);
+                          recargar();
+                        }}, "Descartar")));
+                return caja;
+              }),
+            ] : []),
             h("h2", {}, "Agregar una nueva"),
             fila(null));
       } catch (e) {

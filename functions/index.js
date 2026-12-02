@@ -8,7 +8,7 @@ const {onSchedule} = require("firebase-functions/v2/scheduler");
 const wa = require("./wa");
 const {TOKEN} = wa;
 const {procesar} = require("./flujo");
-const {CLAVE: CLAVE_IA} = require("./ia");
+const {CLAVE: CLAVE_IA, probar} = require("./ia");
 const {enviarRecordatorios} = require("./recordatorios");
 const {altaEmpresa} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
@@ -148,3 +148,16 @@ exports.horariosLibres = delPanel(panel.horariosLibres);
 exports.crearTurno = delPanel(panel.crearTurno);
 exports.reprogramarTurno = delPanel(panel.reprogramarTurno);
 exports.cancelarTurno = delPanel(panel.cancelarTurno);
+
+// Chat de practica del asistente con IA (solapa Asistente del panel).
+exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await probar(db, uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error en el chat de práctica", {message: e.message});
+    throw new HttpsError("internal", "No se pudo probar el asistente.");
+  }
+});
