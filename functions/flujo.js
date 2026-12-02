@@ -307,6 +307,11 @@ const procesar = async (c, msg, conv) => {
     case "cxno": return menu(c, `Perfecto, tu ${voc(c).t} sigue en pie.`);
     case "rc": return confirmarAsistencia(c, a[0]);
     case "rx": return cancelar(c, a[0]);
+    case "norec":
+      await col(c, "clientes").doc(c.from)
+          .set({noRecontactar: true}, {merge: true});
+      return say(c, "Listo, no te vamos a enviar más este tipo de avisos. " +
+        "Si necesitás algo, escribinos cuando quieras.");
     case "precios": return precios(c);
     case "secretaria":
       await say(c, "Listo, avisamos al equipo. Te responden por este " +

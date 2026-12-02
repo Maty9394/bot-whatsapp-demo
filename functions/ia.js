@@ -182,6 +182,15 @@ const contar = (usoRef, r, extra = {}) => {
   }, {merge: true});
 };
 
+// Deja asentado por que la IA no respondio (lo ve el superadmin).
+const problema = (c, usoRef, motivo) => {
+  logger.warn("IA sin responder", {eid: c.eid, motivo});
+  return usoRef.set({
+    omitidas: FieldValue.increment(1),
+    ultimoProblema: {motivo, at: FieldValue.serverTimestamp()},
+  }, {merge: true}).catch(() => {});
+};
+
 // Revisa el tope mensual. Devuelve false si ya se alcanzo.
 const hayCupo = async (usoRef, cfg) => {
   const uso = (await usoRef.get()).data() || {};
@@ -201,7 +210,10 @@ const responder = async (c) => {
   if (cfg?.activa !== true || !c.raw) return null;
 
   const usoRef = c.db.doc(`empresas/${c.eid}/iaUso/${mesDe(c.emp)}`);
-  if (!await hayCupo(usoRef, cfg)) return null;
+  if (!await hayCupo(usoRef, cfg)) {
+    await problema(c, usoRef, "tope");
+    return null;
+  }
 
   const [d, hist] = await Promise.all([
     cargarDatos(c.db, c.eid),
@@ -217,7 +229,10 @@ const responder = async (c) => {
   }
 
   const r = await generar(c.emp, d, messages);
-  if (!r) return null;
+  if (!r) {
+    await problema(c, usoRef, "api");
+    return null;
+  }
   await contar(usoRef, r);
   if (r.menu) return {menu: true};
 

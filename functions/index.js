@@ -10,7 +10,8 @@ const {TOKEN} = wa;
 const {procesar} = require("./flujo");
 const {CLAVE: CLAVE_IA, probar} = require("./ia");
 const {enviarRecordatorios} = require("./recordatorios");
-const {altaEmpresa} = require("./empresas");
+const {enviarRecontactos} = require("./recontacto");
+const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
@@ -100,6 +101,16 @@ exports.recordatorios = onSchedule({
   await enviarRecordatorios(db);
 });
 
+// Una vez por dia avisa a los clientes que cumplieron el plazo de control.
+exports.recontactos = onSchedule({
+  schedule: "every day 10:00",
+  timeZone: "America/Argentina/Buenos_Aires",
+  secrets: [TOKEN],
+}, async () => {
+  const n = await enviarRecontactos(db);
+  logger.info("Recontactos enviados", {n});
+});
+
 // Alta de una empresa nueva. Solo la puede usar el superadmin.
 exports.crearEmpresa = onCall(async (req) => {
   const uid = req.auth?.uid;
@@ -114,6 +125,23 @@ exports.crearEmpresa = onCall(async (req) => {
     if (e.code && e.http) throw new HttpsError(e.http, e.message);
     logger.error("Error al crear empresa", {message: e.message});
     throw new HttpsError("internal", "No se pudo crear la empresa.");
+  }
+});
+
+// Ver o cambiar el email y la contraseña del administrador de una empresa.
+exports.accesoAdmin = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  const yo = await db.doc(`usuarios/${uid}`).get();
+  if (yo.data()?.rol !== "superadmin") {
+    throw new HttpsError("permission-denied", "No tenés permiso.");
+  }
+  try {
+    return await accesoAdmin(db, getAuth(), req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error al cambiar acceso", {message: e.message});
+    throw new HttpsError("internal", "No se pudo completar la acción.");
   }
 });
 

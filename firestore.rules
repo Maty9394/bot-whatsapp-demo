@@ -93,6 +93,11 @@ service cloud.firestore {
         allow read, delete: if puede(eid);
       }
 
+      // Avisos de recontacto enviados (los escribe el servidor).
+      match /recontactos/{id} {
+        allow read: if puede(eid);
+      }
+
       match /iaUso/{mes} {
         allow read: if esSuper();
       }
