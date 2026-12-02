@@ -8,6 +8,7 @@ const {onSchedule} = require("firebase-functions/v2/scheduler");
 const wa = require("./wa");
 const {TOKEN} = wa;
 const {procesar} = require("./flujo");
+const {CLAVE: CLAVE_IA} = require("./ia");
 const {enviarRecordatorios} = require("./recordatorios");
 const {altaEmpresa} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
@@ -19,7 +20,9 @@ const db = getFirestore();
 const VERIFY = defineSecret("WA_VERIFY_TOKEN");
 wa.registrar(crearRegistro(db));
 
-exports.whatsapp = onRequest({secrets: [VERIFY, TOKEN]}, async (req, res) => {
+exports.whatsapp = onRequest({
+  secrets: [VERIFY, TOKEN, CLAVE_IA],
+}, async (req, res) => {
   if (req.method === "GET") {
     if (req.query["hub.verify_token"] === VERIFY.value()) {
       return res.status(200).send(req.query["hub.challenge"]);

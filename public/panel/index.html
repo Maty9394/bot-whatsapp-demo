@@ -261,6 +261,7 @@
     .msg.in { align-self: flex-start; }
     .msg.out { align-self: flex-end; text-align: right; }
     .msg.out.agente .txt { background: var(--marca); color: #fff; border-color: var(--marca); }
+    .msg.out.ia .txt { background: #ece8fb; border-color: #cfc6f3; }
     .msg.out.bot .txt { background: #d7ece3; border-color: #b4d9c8; }
     .composer { padding: 10px 14px; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
     .composer .acciones { justify-content: flex-end; }
@@ -804,6 +805,34 @@
         }
       }}, "Guardar marca");
 
+      const iaOn = h("input", {type: "checkbox", checked: e.ia?.activa === true});
+      const iaTope = h("input", {type: "number", min: 0, step: 50,
+        value: String(e.ia?.limiteMes ?? 300)});
+      const iaUso = h("p", {class: "nota", style: "margin:0"}, "Cargando uso…");
+      const mesZona = new Date().toLocaleDateString("en-CA",
+          {timeZone: e.zonaHoraria || "America/Argentina/Buenos_Aires"}).slice(0, 7);
+      getDoc(doc(db, `empresas/${d.id}/iaUso/${mesZona}`)).then((u) => {
+        const x = u.exists() ? u.data() : {};
+        // Tarifas de Haiku 5.5 (USD por millón de tokens); es un estimado.
+        const usd = ((x.tokensIn || 0) * 0.10 + (x.tokensOut || 0) * 0.50) / 1e6;
+        iaUso.textContent = `Este mes: ${x.respuestas || 0} respuestas ` +
+          `(${x.derivadas || 0} derivadas a una persona) · ` +
+          `costo estimado US$ ${usd.toFixed(3)}` +
+          (x.topeAt ? " · TOPE ALCANZADO" : "");
+      }).catch(() => { iaUso.textContent = ""; });
+      const guardarIa = h("button", {class: "sec", onclick: async () => {
+        const tope = Number(iaTope.value);
+        if (!Number.isInteger(tope) || tope < 0) {
+          return aviso(msg, "El tope tiene que ser un número entero.");
+        }
+        try {
+          await updateDoc(d.ref, {ia: {activa: iaOn.checked, limiteMes: tope}});
+          aviso(msg, "Asistente guardado ✓", true);
+        } catch (err) {
+          aviso(msg, "No se pudo guardar: " + err.message);
+        }
+      }}, "Guardar asistente");
+
       return h("div", {class: "card emp"},
           h("div", {class: "cab"},
               h("div", {}, h("strong", {}, e.nombre), h("small", {}, d.id)),
@@ -812,6 +841,11 @@
           h("div", {class: "num"},
               h("label", {}, "Número de WhatsApp (Phone number ID)", num),
               guardarNum),
+          h("div", {class: "marca-form"},
+              h("label", {class: "chk"}, iaOn, "Asistente con IA activo"),
+              h("label", {}, "Tope de respuestas por mes", iaTope),
+              guardarIa),
+          iaUso,
           h("div", {class: "marca-form"},
               h("label", {}, "Color", color),
               h("label", {}, "Logo (link de imagen)", logo),
@@ -1818,7 +1852,7 @@
     const burbuja = (m) => h("div", {class: `msg ${m.dir === "in" ? "in" : "out"} ${m.origen}`},
         h("div", {class: "txt"}, m.texto),
         h("small", {}, [
-          m.origen === "bot" ? "Bot" : m.origen === "agente" ? (m.autor || "Equipo") : "",
+          m.origen === "bot" ? "Bot" : m.origen === "ia" ? "Asistente IA" : m.origen === "agente" ? (m.autor || "Equipo") : "",
           m.ts ? fmtFechaHora(m.ts) : "",
         ].filter(Boolean).join(" · ")));
 
