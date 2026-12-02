@@ -4,6 +4,7 @@ const wa = require("./wa");
 const turnos = require("./turnos");
 const {etiquetasDe, concordar} = require("./rubros");
 const espera = require("./espera");
+const ia = require("./ia");
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // Vocabulario del rubro de la empresa (turno/clase, peluquero/entrenador...).
@@ -311,7 +312,14 @@ const procesar = async (c, msg, conv) => {
       await say(c, "Listo, avisamos al equipo. Te responden por este " +
         "chat. Para volver al menú, escribí *menú*.");
       return {derivada: true};
-    default: return menu(c, "Elegí una opción del menú:");
+    default: {
+      // Texto libre: si la empresa tiene el asistente con IA, responde él.
+      if (!c.opcion && c.raw && !pide) {
+        const r = await ia.responder(c);
+        if (r) return r;
+      }
+      return menu(c, "Elegí una opción del menú:");
+    }
   }
 };
 

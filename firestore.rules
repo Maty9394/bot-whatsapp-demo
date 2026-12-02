@@ -78,6 +78,20 @@ service cloud.firestore {
         allow read, write: if puede(eid);
       }
 
+      // Asistente con IA: la empresa edita sus preguntas frecuentes y el
+      // tono; el uso y el tope los ve y los cambia solo el superadmin.
+      match /conocimiento/{id} {
+        allow read, write: if puede(eid);
+      }
+
+      match /ajustes/{id} {
+        allow read, write: if puede(eid);
+      }
+
+      match /iaUso/{mes} {
+        allow read: if esSuper();
+      }
+
       match /espera/{id} {
         allow read, delete: if puede(eid);
       }
