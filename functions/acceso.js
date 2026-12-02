@@ -1,0 +1,37 @@
+const fallo = (http, message) =>
+  Object.assign(new Error(message), {http, code: http});
+
+// Quien llama a una funcion del panel: personal de una empresa o superadmin
+// (que indica la empresa). Devuelve la empresa y el perfil.
+const acceso = async (db, uid, datos) => {
+  const yo = (await db.doc(`usuarios/${uid}`).get()).data();
+  if (!yo) throw fallo("permission-denied", "No tenés permiso.");
+  const eid = yo.rol === "superadmin" ? String(datos.empresaId || "") :
+    yo.empresaId;
+  if (!eid) throw fallo("invalid-argument", "Falta la empresa.");
+  const emp = (await db.doc(`empresas/${eid}`).get()).data();
+  if (!emp) throw fallo("not-found", "La empresa no existe.");
+  if (emp.activa === false) {
+    throw fallo("failed-precondition", "La empresa está pausada.");
+  }
+  return {eid, emp, yo};
+};
+
+const phoneIdDe = async (db, eid) => {
+  const n = await db.collection("numeros")
+      .where("empresaId", "==", eid).limit(1).get();
+  return n.docs[0]?.id || null;
+};
+
+// Telefono argentino a la forma que usa WhatsApp en los webhooks (549...).
+const normalizarTelefono = (entrada) => {
+  let t = String(entrada || "").replace(/\D/g, "");
+  t = t.replace(/^00/, "").replace(/^0+/, "");
+  if (t.length === 10) t = "549" + t;
+  else if (t.startsWith("54") && !t.startsWith("549") && t.length === 12) {
+    t = "549" + t.slice(2);
+  }
+  return /^\d{8,20}$/.test(t) ? t : null;
+};
+
+module.exports = {fallo, acceso, phoneIdDe, normalizarTelefono};

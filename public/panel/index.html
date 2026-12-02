@@ -323,6 +323,46 @@
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; }
     }
+    /* ---------- Modal, inicio, bloqueos, respuestas ---------- */
+    .velo {
+      position: fixed; inset: 0; background: rgba(22, 34, 46, .45); z-index: 50;
+      display: grid; place-items: center; padding: 16px;
+    }
+    .modal {
+      background: var(--papel); border-radius: 14px; width: min(480px, 100%);
+      max-height: 92vh; overflow-y: auto; padding: 20px; display: grid; gap: 14px;
+      box-shadow: 0 18px 50px rgba(22, 34, 46, .3);
+    }
+    .modal h2 { margin: 0; font-size: 1.15rem; }
+    .modal label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
+    .modal .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .horas { display: flex; flex-wrap: wrap; gap: 6px; }
+    .horas button { padding: 6px 11px; font-size: .92rem; }
+    .horas button.elegida { background: var(--marca); color: #fff; }
+    .modal .pie { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .inicio { display: grid; gap: 18px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .stat { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; display: grid; gap: 2px; }
+    .stat b { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .stat span { color: var(--tenue); font-size: .88rem; }
+    .stat.alerta b { color: var(--rojo); }
+    .inicio .dos-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; align-items: start; }
+    .inicio h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    .mini { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linea); font-size: .94rem; }
+    .mini:first-of-type { border-top: none; }
+    .mini .hf { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .mini small { display: block; color: var(--tenue); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip { padding: 5px 11px; font-size: .88rem; border-radius: 999px; background: #fff; color: var(--marca); border: 1px solid var(--linea); }
+    .chip:hover { background: var(--marca-suave); border-color: var(--marca); color: var(--marca); }
+    .chip.edit { color: var(--tenue); }
+    .bloq { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linea); flex-wrap: wrap; }
+    .bloq small { color: var(--tenue); display: block; }
+    .cal-bloq { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, #f0f2f5, #f0f2f5 6px, #e6e9ee 6px, #e6e9ee 12px); opacity: .85; pointer-events: none; }
+    nav .cuenta { background: var(--rojo); color: #fff; border-radius: 999px; font-size: .74rem; padding: 1px 7px; margin-left: 6px; }
+    @media (max-width: 700px) { .inicio .dos-col { grid-template-columns: 1fr; } }
+    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .94rem; z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 92vw; }
+    .toast.ver { opacity: 1; }
 </style>
 </head>
 <body>
@@ -575,6 +615,7 @@
     };
 
     const vistaSuper = async () => {
+      apagarAvisos();
       unsub?.();
       esSuper = true;
       $app.replaceChildren();
@@ -605,6 +646,157 @@
       recargar();
     };
 
+    /* ---------- Ventanas, avisos y formulario de turno ---------- */
+    const modal = (titulo, ...kids) => {
+      const velo = h("div", {class: "velo", role: "dialog", "aria-modal": "true"});
+      const esc = (e) => {
+        if (e.key === "Escape") cerrar();
+      };
+      const cerrar = () => {
+        velo.remove();
+        document.removeEventListener("keydown", esc);
+      };
+      document.addEventListener("keydown", esc);
+      velo.addEventListener("click", (e) => {
+        if (e.target === velo) cerrar();
+      });
+      velo.append(h("div", {class: "modal"}, h("h2", {}, titulo), ...kids));
+      document.body.append(velo);
+      return cerrar;
+    };
+
+    const llamar = async (nombre, datos) =>
+      (await httpsCallable(fns, nombre)({empresaId: eid, ...datos})).data;
+
+    const textoAviso = (r) => ({
+      texto: "Le avisamos por WhatsApp.",
+      plantilla: "Le avisamos por WhatsApp con un mensaje de plantilla.",
+      no: "",
+    })[r] ?? `No pudimos avisar por WhatsApp: avisale a ${et().cliente.s} por otro medio.`;
+
+    const formTurno = async ({turno = null, telefono = "", alListo = () => {}} = {}) => {
+      const [ss, ps] = await Promise.all([
+        getDocs(col("servicios")), getDocs(col("profesionales")),
+      ]);
+      const servicios = ss.docs.map((d) => ({id: d.id, ...d.data()}))
+          .filter((s) => s.activo !== false);
+      const profes = ps.docs.map((d) => ({id: d.id, ...d.data()}))
+          .filter((p) => p.activo !== false);
+
+      const tel = h("input", {type: "tel", value: telefono, inputmode: "tel",
+        placeholder: "Ej: 2236123456"});
+      const nombre = h("input", {maxlength: 60, placeholder: "Si es la primera vez"});
+      const selServ = h("select", {},
+          servicios.map((s) => h("option", {value: s.id}, s.nombre)));
+      const selProf = h("select", {});
+      const fecha = h("input", {type: "date",
+        value: turno ? claveDia(turno.inicio) : iso(new Date())});
+      const horas = h("div", {class: "horas"});
+      const avisar = h("input", {type: "checkbox", checked: true});
+      const err = h("p", {role: "alert"});
+      const guardar = h("button", {disabled: true},
+          turno ? "Mover" : `Agendar ${et().turno.s}`);
+      let hora = null;
+      let n = 0;
+
+      const cargarProfes = () => {
+        const sid = turno ? turno.servicioId : selServ.value;
+        const prev = selProf.value || turno?.profesionalId;
+        const lista = profes.filter((p) => (p.serviciosIds || []).includes(sid));
+        selProf.replaceChildren(...lista.map((p) =>
+          h("option", {value: p.id, selected: p.id === prev}, p.nombre)));
+      };
+      const cargarHoras = async () => {
+        hora = null;
+        guardar.disabled = true;
+        err.textContent = "";
+        const mio = ++n;
+        const sid = turno ? turno.servicioId : selServ.value;
+        if (!sid || !selProf.value || !fecha.value) {
+          horas.replaceChildren(h("span", {class: "nota"},
+              `Elegí ${et().servicio.s}, ${et().profesional.s} y fecha.`));
+          return;
+        }
+        horas.replaceChildren(h("span", {class: "nota"}, "Buscando horarios…"));
+        try {
+          const r = await llamar("horariosLibres", {
+            servicioId: sid, profesionalId: selProf.value, fecha: fecha.value,
+            ignorarTurnoId: turno?.id,
+          });
+          if (mio !== n) return;
+          horas.replaceChildren(...(r.horas.length ? r.horas.map((x) =>
+            h("button", {class: "sec", onclick: (e) => {
+              hora = x;
+              horas.querySelectorAll("button").forEach((b) =>
+                b.classList.toggle("elegida", b === e.currentTarget));
+              guardar.disabled = false;
+            }}, x)) : [h("span", {class: "nota"}, r.bloqueado ?
+              "Ese día está bloqueado." : "No quedan horarios ese día.")]));
+        } catch (e) {
+          if (mio === n) horas.replaceChildren(h("span", {class: "error"}, e.message));
+        }
+      };
+      selServ.addEventListener("change", () => {
+        cargarProfes();
+        cargarHoras();
+      });
+      selProf.addEventListener("change", cargarHoras);
+      fecha.addEventListener("change", cargarHoras);
+
+      let cerrar = () => {};
+      guardar.addEventListener("click", async () => {
+        guardar.disabled = true;
+        err.textContent = "";
+        try {
+          const base = {
+            profesionalId: selProf.value, fecha: fecha.value, hora,
+            avisar: avisar.checked,
+          };
+          const r = turno ?
+            await llamar("reprogramarTurno", {...base, turnoId: turno.id}) :
+            await llamar("crearTurno", {
+              ...base, servicioId: selServ.value, telefono: tel.value,
+              nombre: nombre.value,
+            });
+          cacheClientes.clear();
+          cerrar();
+          alListo(textoAviso(r.aviso));
+        } catch (e) {
+          aviso(err, e.message || "No se pudo guardar.");
+          guardar.disabled = false;
+        }
+      });
+
+      cerrar = modal(turno ? `Mover ${et().turno.s}` : `Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`,
+          ...(turno ? [h("p", {class: "nota"},
+              `${turno.servicioNombre} · ${fmtFechaHora(turno.inicio)}`)] : [
+            h("label", {}, "WhatsApp del cliente (con código de área)", tel),
+            h("label", {}, "Nombre", nombre),
+            h("label", {}, cap(et().servicio.s), selServ),
+          ]),
+          h("label", {}, cap(et().profesional.s), selProf),
+          h("label", {}, "Fecha", fecha),
+          h("div", {}, h("small", {class: "nota"}, "Horario"), horas),
+          h("label", {class: "chk"}, avisar,
+              `Avisar a ${et().cliente.s} por WhatsApp`),
+          err,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"),
+              guardar));
+      cargarProfes();
+      cargarHoras();
+    };
+
+    // Muestra el resultado de una accion que pudo avisar al cliente.
+    const avisoGlobal = h("div", {class: "toast", role: "status"});
+    const toast = (texto) => {
+      avisoGlobal.textContent = texto;
+      avisoGlobal.classList.add("ver");
+      clearTimeout(toast.t);
+      toast.t = setTimeout(() => avisoGlobal.classList.remove("ver"), 5000);
+    };
+    document.body.append(avisoGlobal);
+
     /* ---------- Agenda ---------- */
     const ETIQUETA = {
       reservado: "Reservado", confirmado: "Confirmado",
@@ -619,17 +811,21 @@
     };
 
     const cambiarEstado = async (t, estado) => {
-      if (estado === "cancelado" &&
-          !confirm(`¿Cancelar ${et().turno.f ? "esta" : "este"} ${et().turno.s}? ` +
-            `${cap(et().cliente.s)} no recibe aviso automático.`)) {
+      if (estado === "cancelado") {
+        if (!confirm(`¿Cancelar ${et().turno.f ? "esta" : "este"} ${et().turno.s}? ` +
+            `Le avisamos a ${et().cliente.s} por WhatsApp y el horario queda ` +
+            "libre para la lista de espera.")) return;
+        try {
+          const r = await llamar("cancelarTurno", {turnoId: t.id});
+          toast(`${cap(et().turno.s)} cancelad${et().turno.f ? "a" : "o"}. ` +
+            textoAviso(r.aviso));
+        } catch (e) {
+          alert("No se pudo cancelar: " + e.message);
+        }
         return;
       }
       const datos = {estado};
       if (estado === "confirmado") datos.confirmadoAt = serverTimestamp();
-      if (estado === "cancelado") {
-        datos.canceladoAt = serverTimestamp();
-        datos.canceladoPor = "panel";
-      }
       if (estado === "asistio" || estado === "ausente") {
         datos.atendidoAt = serverTimestamp();
       }
@@ -653,7 +849,10 @@
               h("button", {
                 class: peligro ? "peligro" : "sec",
                 onclick: () => cambiarEstado(t, estado),
-              }, texto))));
+              }, texto)),
+            ["reservado", "confirmado"].includes(t.estado) ?
+              h("button", {class: "sec",
+                onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : []));
 
     const vistaAgenda = (el) => {
       const fecha = h("input", {type: "date", value: iso(new Date())});
@@ -695,7 +894,9 @@
               h("button", {class: "sec", onclick: () => {
                 fecha.value = iso(new Date());
                 cargar();
-              }}, "Hoy")),
+              }}, "Hoy"),
+              h("button", {onclick: () => formTurno({alListo: toast})},
+                  `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
           lista);
       cargar();
     };
@@ -863,6 +1064,8 @@
           getDocs(col("profesionales")), getDocs(col("servicios")),
         ]);
         const msg = h("p", {role: "status"});
+        const seccionBloq = h("div", {style: "margin-top:26px"});
+        seccionBloqueos(ps.docs, seccionBloq);
         el.replaceChildren(
             h("h2", {}, `${cap(et().profesional.p)} y horarios`),
             ...ps.docs.map((d) => tarjetaProfesional(d, ss.docs)),
@@ -878,6 +1081,7 @@
               }
             }}, `Agregar ${et().profesional.s}`),
             msg,
+            seccionBloq,
             h("p", {class: "nota"},
                 "Los cambios se aplican al instante en el bot. Sin " +
                 `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}.`));
@@ -1009,6 +1213,290 @@
       return caja;
     };
 
+    /* ---------- Bloqueos de agenda ---------- */
+    const seccionBloqueos = async (profes, el) => {
+      const snap = await getDocs(col("bloqueos"));
+      const lista = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+          .sort((a, b) => a.desde.localeCompare(b.desde));
+      const nombreProf = (id) =>
+        profes.find((p) => p.id === id)?.data().nombre || "Todos";
+      const verFecha = (s) => s.split("-").reverse().join("/");
+      const hoy = iso(new Date());
+
+      const quien = h("select", {}, h("option", {value: ""},
+          `Todos (${et().profesional.p})`),
+      profes.map((p) => h("option", {value: p.id}, p.data().nombre)));
+      const desde = h("input", {type: "date", value: hoy});
+      const hasta = h("input", {type: "date", value: hoy});
+      const motivo = h("input", {maxlength: 60, placeholder: "Vacaciones, feriado…"});
+      const msg = h("p", {role: "status"});
+
+      const agregar = async () => {
+        if (!desde.value || !hasta.value || desde.value > hasta.value) {
+          return aviso(msg, "Revisá las fechas: «hasta» no puede ser anterior a «desde».");
+        }
+        try {
+          const ini = Timestamp.fromDate(new Date(`${desde.value}T00:00:00`));
+          const fin = new Date(`${hasta.value}T00:00:00`);
+          fin.setDate(fin.getDate() + 1);
+          const ya = await getDocs(query(col("turnos"),
+              where("inicio", ">=", ini),
+              where("inicio", "<", Timestamp.fromDate(fin))));
+          const afectados = ya.docs.filter((d) =>
+            ["reservado", "confirmado"].includes(d.data().estado) &&
+            (!quien.value || d.data().profesionalId === quien.value)).length;
+          if (afectados && !confirm(`Ya hay ${afectados} ${et().turno.p} en esas ` +
+              "fechas. El bloqueo no los cancela: tenés que moverlos o " +
+              "cancelarlos a mano. ¿Bloquear igual?")) return;
+          await addDoc(col("bloqueos"), {
+            profesionalId: quien.value, desde: desde.value, hasta: hasta.value,
+            motivo: motivo.value.trim(), creadoAt: serverTimestamp(),
+          });
+          seccionBloqueos(profes, el);
+        } catch (e) {
+          aviso(msg, "No se pudo guardar: " + e.message);
+        }
+      };
+
+      el.replaceChildren(
+          h("h2", {}, "Días bloqueados"),
+          h("p", {class: "nota"}, `En esos días el bot no ofrece ${et().turno.p}. ` +
+            "Sirve para vacaciones, feriados o días cerrados."),
+          ...(lista.length ? lista.map((b) => h("div", {class: "bloq"},
+              h("div", {},
+                  h("strong", {}, b.desde === b.hasta ? verFecha(b.desde) :
+                    `${verFecha(b.desde)} al ${verFecha(b.hasta)}`),
+                  h("small", {}, [nombreProf(b.profesionalId), b.motivo]
+                      .filter(Boolean).join(" · "))),
+              h("button", {class: "peligro", onclick: async () => {
+                if (!confirm("¿Quitar este bloqueo?")) return;
+                await deleteDoc(doc(db, `empresas/${eid}/bloqueos/${b.id}`));
+                seccionBloqueos(profes, el);
+              }}, "Quitar"))) : [h("p", {class: "nota"}, "No hay días bloqueados.")]),
+          h("div", {class: "card prof", style: "margin-top:12px"},
+              h("div", {class: "dos"},
+                  h("label", {}, cap(et().profesional.s), quien),
+                  h("label", {}, "Motivo (opcional)", motivo)),
+              h("div", {class: "dos"},
+                  h("label", {}, "Desde", desde), h("label", {}, "Hasta", hasta)),
+              h("div", {class: "acciones"},
+                  h("button", {onclick: agregar}, "Bloquear días")), msg));
+    };
+
+    /* ---------- Respuestas rápidas ---------- */
+    const editorRespuestas = async (alCambiar) => {
+      const snap = await getDocs(col("respuestas"));
+      const filas = snap.docs.map((d) => ({ref: d.ref, ...d.data()}));
+      const cuerpo = h("div", {style: "display:grid;gap:12px"});
+      const err = h("p", {role: "alert"});
+      let cerrar = () => {};
+
+      const fila = (r) => {
+        const titulo = h("input", {value: r?.titulo || "", maxlength: 30,
+          placeholder: "Nombre corto"});
+        const texto = h("textarea", {rows: 2, maxlength: 600,
+          placeholder: "Texto que se inserta en el chat"}, r?.texto || "");
+        return h("div", {class: "card", style: "display:grid;gap:8px"},
+            titulo, texto,
+            h("div", {class: "acciones"},
+                h("button", {onclick: async () => {
+                  if (!titulo.value.trim() || !texto.value.trim()) {
+                    return aviso(err, "Completá el nombre y el texto.");
+                  }
+                  const datos = {titulo: titulo.value.trim(), texto: texto.value.trim()};
+                  try {
+                    if (r) await updateDoc(r.ref, datos);
+                    else await addDoc(col("respuestas"), datos);
+                    cerrar();
+                    alCambiar();
+                  } catch (e) {
+                    aviso(err, "No se pudo guardar: " + e.message);
+                  }
+                }}, "Guardar"),
+                r ? h("button", {class: "peligro", onclick: async () => {
+                  await deleteDoc(r.ref);
+                  cerrar();
+                  alCambiar();
+                }}, "Borrar") : []));
+      };
+      cuerpo.replaceChildren(...filas.map(fila), h("h2", {}, "Agregar una"), fila(null));
+      cerrar = modal("Respuestas rápidas", cuerpo, err,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
+    };
+
+    /* ---------- Aviso de chats nuevos ---------- */
+    const TITULO = document.title;
+    let unsubAvisos = null;
+    let sinLeer = [];
+    let alContarChats = null;
+
+    const pitar = () => {
+      try {
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(.12, ac.currentTime);
+        g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .35);
+        o.connect(g);
+        g.connect(ac.destination);
+        o.start();
+        o.stop(ac.currentTime + .35);
+      } catch (e) {
+        // Sin audio disponible: el contador igual se actualiza.
+      }
+    };
+
+    const apagarAvisos = () => {
+      unsubAvisos?.();
+      unsubAvisos = null;
+      sinLeer = [];
+      alContarChats = null;
+      document.title = TITULO;
+    };
+
+    const encenderAvisos = (nav) => {
+      apagarAvisos();
+      let previo = null;
+      unsubAvisos = onSnapshot(
+          query(col("conversaciones"), where("noLeidos", ">", 0)),
+          (snap) => {
+            sinLeer = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+            const total = sinLeer.reduce((s, c) => s + c.noLeidos, 0);
+            const boton = nav.querySelector("button[data-id=chats]");
+            boton?.querySelector(".cuenta")?.remove();
+            if (total > 0) boton?.append(h("span", {class: "cuenta"}, String(total)));
+            document.title = total > 0 ? `(${total}) ${TITULO}` : TITULO;
+            if (previo !== null && total > previo) {
+              pitar();
+              if (document.hidden && window.Notification &&
+                  Notification.permission === "granted") {
+                new Notification(emp.nombre, {body: "Mensaje nuevo en el chat"});
+              }
+            }
+            previo = total;
+            alContarChats?.();
+          }, () => {});
+    };
+
+    /* ---------- Inicio ---------- */
+    const vistaInicio = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      const [ss, es] = await Promise.all([
+        getDocs(col("servicios")), getDocs(col("espera")),
+      ]);
+      const precios = new Map(ss.docs.map((d) => [d.id, d.data().precio || 0]));
+      const servNombre = new Map(ss.docs.map((d) => [d.id, d.data().nombre]));
+      const ahora = new Date();
+      const mesIni = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
+      const mesFin = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1);
+      const hoy = iso(ahora);
+      const dinero = (n) => "$" + Math.round(n).toLocaleString("es-AR");
+      const pChats = h("div", {class: "stats"});
+      const cuerpo = h("div", {class: "inicio"});
+      const quitadas = new Set();
+      let mes = [];
+      let nombresHoy = [];
+
+      const pintarChats = () => {
+        const nl = sinLeer.length;
+        const pers = sinLeer.filter((c) => c.derivada).length;
+        pChats.replaceChildren(
+            h("div", {class: "stat" + (nl ? " alerta" : "")},
+                h("b", {}, String(nl)), h("span", {}, "Chats sin leer")),
+            h("div", {class: "stat" + (pers ? " alerta" : "")},
+                h("b", {}, String(pers)), h("span", {}, "Esperan a una persona")));
+      };
+
+      const pintar = async () => {
+        const delDia = mes.filter((t) => claveDia(t.inicio) === hoy)
+            .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis());
+        const vivos = delDia.filter((t) =>
+          ["reservado", "confirmado", "asistio"].includes(t.estado));
+        const pend = delDia.filter((t) => t.estado === "reservado").length;
+        const base = mes.filter((t) => t.inicio.toMillis() < Date.now());
+        const perdidos = base.filter((t) =>
+          ["ausente", "cancelado"].includes(t.estado)).length;
+        const aus = base.length ? Math.round(perdidos / base.length * 100) : 0;
+        const ingreso = mes.filter((t) =>
+          ["reservado", "confirmado", "asistio"].includes(t.estado))
+            .reduce((s, t) => s + (t.precio ?? precios.get(t.servicioId) ?? 0), 0);
+        const proximos = delDia.filter((t) =>
+          ["reservado", "confirmado"].includes(t.estado) &&
+          t.fin.toMillis() > Date.now()).slice(0, 8);
+        nombresHoy = await Promise.all(proximos.map((t) => nombreDe(t.clienteId)));
+
+        const activas = es.docs.map((d) => ({ref: d.ref, ...d.data()}))
+            .filter((e) => e.estado === "activa" && !quitadas.has(e.ref.id));
+        const nombresEsp = await Promise.all(
+            activas.map((e) => nombreDe(e.clienteId)));
+
+        cuerpo.replaceChildren(
+            h("div", {class: "barra", style: "justify-content:space-between"},
+                h("strong", {style: "font-size:1.1rem"}, cap(ahora.toLocaleDateString(
+                    "es-AR", {weekday: "long", day: "numeric", month: "long"}))),
+                h("button", {onclick: () => formTurno({alListo: toast})},
+                    `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
+            h("div", {class: "stats"},
+                h("div", {class: "stat"}, h("b", {}, String(vivos.length)),
+                    h("span", {}, `${cap(et().turno.p)} de hoy`)),
+                h("div", {class: "stat" + (pend ? " alerta" : "")},
+                    h("b", {}, String(pend)), h("span", {}, "Sin confirmar hoy"))),
+            pChats,
+            h("div", {class: "dos-col"},
+                h("div", {class: "card"},
+                    h("h2", {}, "Lo que sigue hoy"),
+                    ...(proximos.length ? proximos.map((t, i) =>
+                      h("div", {class: "mini"},
+                          h("span", {class: "hf"}, hora(t.inicio)),
+                          h("div", {}, nombreOTel(nombresHoy[i], t.clienteId),
+                              h("small", {}, `${t.servicioNombre} · ${t.profesionalNombre}`)),
+                          h("span", {class: `badge est-${t.estado}`},
+                              ETIQUETA[t.estado]))) :
+                      [h("p", {class: "nota"}, `No quedan ${et().turno.p} para hoy.`)])),
+                h("div", {style: "display:grid;gap:18px"},
+                    h("div", {class: "card"},
+                        h("h2", {}, "Este mes"),
+                        h("div", {class: "stats"},
+                            h("div", {class: "stat"}, h("b", {}, String(mes.length)),
+                                h("span", {}, `${cap(et().turno.p)} agendad${et().turno.f ? "as" : "os"}`)),
+                            h("div", {class: "stat" + (aus >= 20 ? " alerta" : "")},
+                                h("b", {}, aus + "%"),
+                                h("span", {}, "Ausentismo (no vinieron o cancelaron)")),
+                            h("div", {class: "stat"}, h("b", {}, dinero(ingreso)),
+                                h("span", {}, "Ingresos estimados"))),
+                        h("p", {class: "nota"}, "Estimado con el precio de cada " +
+                          `${et().servicio.s}; no cuenta lo cancelado.`),
+                        h("button", {class: "sec", onclick: () => irA("clientes")},
+                            `Ver ${et().cliente.p} que no vuelven`)),
+                    h("div", {class: "card"},
+                        h("h2", {}, "Lista de espera"),
+                        ...(activas.length ? activas.map((e, i) =>
+                          h("div", {class: "bloq"},
+                              h("div", {}, nombreOTel(nombresEsp[i], e.clienteId),
+                                  h("small", {}, servNombre.get(e.servicioId) || "")),
+                              h("button", {class: "peligro", onclick: async () => {
+                                await deleteDoc(e.ref);
+                                quitadas.add(e.ref.id);
+                                pintar();
+                              }}, "Quitar"))) :
+                          [h("p", {class: "nota"}, "Nadie espera un horario. " +
+                            `Si no hay lugar, el bot le ofrece a ${et().cliente.s} anotarse.`)])))));
+        pintarChats();
+      };
+
+      alContarChats = pintarChats;
+      unsub = onSnapshot(query(col("turnos"),
+          where("inicio", ">=", Timestamp.fromDate(mesIni)),
+          where("inicio", "<", Timestamp.fromDate(mesFin))), (snap) => {
+        mes = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+        pintar();
+      }, (e) => cuerpo.replaceChildren(
+          h("p", {class: "error"}, "No se pudo leer el resumen: " + e.message)));
+      el.replaceChildren(cuerpo);
+    };
+
     /* ---------- Chats (bandeja) ---------- */
     const VENTANA_MS = 24 * 60 * 60 * 1000;
 
@@ -1023,6 +1511,8 @@
       let tel = abrirTel || null;
       let unsubMsgs = null;
       let convs = [];
+      let respuestas = [];
+      const chips = h("div", {class: "chips"});
       const lista = h("div", {class: "chats-lista"});
       const detalle = h("div", {class: "chats-detalle"});
       const raiz = h("div", {class: "chats" + (tel ? " abierto" : "")}, lista, detalle);
@@ -1047,8 +1537,19 @@
           [h("p", {class: "vacio"}, "Todavía no hay conversaciones.")]));
       };
 
+      const cargarRespuestas = async () => {
+        try {
+          const r = await getDocs(col("respuestas"));
+          respuestas = r.docs.map((d) => d.data())
+              .sort((a, b) => a.titulo.localeCompare(b.titulo));
+        } catch (e) {
+          respuestas = [];
+        }
+      };
+
       const abrir = async (id) => {
         tel = id;
+        if (!respuestas.length) await cargarRespuestas();
         raiz.classList.add("abierto");
         pintarLista();
         unsubMsgs?.();
@@ -1092,6 +1593,23 @@
             aviso(err, "No se pudo cambiar: " + e.message);
           }
         });
+        const insertar = (t) => {
+          const a = texto.selectionStart ?? texto.value.length;
+          const b = texto.selectionEnd ?? a;
+          texto.value = texto.value.slice(0, a) + t + texto.value.slice(b);
+          texto.focus();
+          texto.selectionStart = texto.selectionEnd = a + t.length;
+        };
+        const pintarChips = () => chips.replaceChildren(
+            ...respuestas.map((r) => h("button", {
+              class: "chip", title: r.texto, onclick: () => insertar(r.texto),
+            }, r.titulo)),
+            h("button", {class: "chip edit", onclick: () => editorRespuestas(
+                async () => {
+                  await cargarRespuestas();
+                  pintarChips();
+                })}, "✎ Editar"));
+        pintarChips();
         const mandar = async () => {
           const t = texto.value.trim();
           if (!t) return;
@@ -1128,7 +1646,7 @@
                   if (!ficha.classList.contains("visible")) ficha.replaceChildren();
                 }}, "Ficha")),
             ficha, msgs,
-            h("div", {class: "composer"}, aviso24, texto,
+            h("div", {class: "composer"}, aviso24, chips, texto,
                 h("div", {class: "acciones"}, enviar), err));
         refrescarEstado();
 
@@ -1217,7 +1735,10 @@
       let turnos = [];
       let unsubCal = null;
 
-      const profs = await getDocs(col("profesionales"));
+      const [profs, bq] = await Promise.all([
+        getDocs(col("profesionales")), getDocs(col("bloqueos")),
+      ]);
+      const bloqueos = bq.docs.map((d) => d.data());
       const selProf = h("select", {}, h("option", {value: ""}, "Todos"),
           profs.docs.map((d) => h("option", {value: d.id}, d.data().nombre)));
       const chkCanc = h("input", {type: "checkbox"});
@@ -1281,6 +1802,9 @@
                   h("span", {}, NOMBRE_DIA[d.getDay()]),
                   h("b", {}, String(d.getDate()))),
               h("div", {class: "cal-cuerpo", style: `height:${alto}px`},
+                  bloqueos.some((b) => k >= b.desde && k <= b.hasta &&
+                    (!b.profesionalId || b.profesionalId === prof)) ?
+                    h("div", {class: "cal-bloq", title: "Día bloqueado"}) : [],
                   Array.from({length: h1 - h0}, (_, i) =>
                     h("div", {class: "cal-linea", style: `top:${i * PX_HORA}px`})),
                   k === hoy && minAhora >= h0 * 60 && minAhora <= h1 * 60 ?
@@ -1324,6 +1848,9 @@
                       detalle.replaceChildren();
                     },
                   }, texto)),
+                ["reservado", "confirmado"].includes(t.estado) ?
+                  h("button", {class: "sec", onclick: () => formTurno({
+                    turno: t, alListo: toast})}, "Mover") : [],
                 h("button", {class: "sec", onclick: () => irA("chats", t.clienteId)},
                     "Abrir chat"),
                 h("button", {class: "sec", onclick: async () => {
@@ -1370,7 +1897,9 @@
               h("button", {class: "sec", onclick: () => mover(1), "aria-label": "Siguiente"}, "▶"),
               titulo, btnModo,
               h("label", {class: "inline"}, `${cap(et().profesional.s)}`, selProf),
-              h("label", {class: "chk"}, chkCanc, "Ver cancelados")),
+              h("label", {class: "chk"}, chkCanc, "Ver cancelados"),
+              h("button", {onclick: () => formTurno({alListo: toast})},
+                  `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
           h("div", {class: "cal-marco"}, grilla), detalle);
       cargar();
     };
@@ -1496,6 +2025,7 @@
     const vistaPanel = () => {
       $app.replaceChildren();
       const secciones = [
+        ["inicio", "Inicio", vistaInicio],
         ["agenda", "Agenda", vistaAgenda],
         ["calendario", "Calendario", vistaCalendario],
         ["chats", "Chats", vistaChats],
@@ -1529,7 +2059,15 @@
                       "← Empresas") : [],
                   h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir"))),
           nav, contenido);
-      abrir("agenda");
+      encenderAvisos(nav);
+      if (window.Notification && Notification.permission === "default") {
+        nav.after(h("p", {class: "nota"},
+            h("button", {class: "link", onclick: async (e) => {
+              await Notification.requestPermission();
+              e.currentTarget.parentElement.remove();
+            }}, "Activar avisos del navegador cuando llegue un mensaje")));
+      }
+      abrir("inicio");
     };
 
     const entrarEmpresa = async (id) => {
@@ -1546,6 +2084,7 @@
     /* ---------- Arranque ---------- */
     onAuthStateChanged(auth, async (user) => {
       cacheClientes.clear();
+      apagarAvisos();
       esSuper = false;
       if (!user) return vistaLogin();
       try {
