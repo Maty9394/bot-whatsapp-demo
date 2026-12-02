@@ -717,6 +717,16 @@
       const zona = h("input", {value: e.zonaHoraria || "America/Argentina/Buenos_Aires"});
       const bienvenida = h("textarea", {rows: 4, maxlength: 600}, e.bienvenida || "");
       const err = h("p", {role: "alert"});
+      const accEmail = h("input", {type: "email", placeholder: "Cargando…", disabled: true});
+      const accClave = h("input", {type: "password", autocomplete: "new-password",
+        placeholder: "Dejar vacío para no cambiarla"});
+      let emailActual = "";
+      httpsCallable(fns, "accesoAdmin")({empresaId: d.id}).then((r) => {
+        emailActual = r.data.email || "";
+        accEmail.value = emailActual;
+        accEmail.placeholder = "";
+        accEmail.disabled = false;
+      }).catch((x) => { accEmail.placeholder = "No se pudo leer: " + x.message; });
       let cerrar = () => {};
       const guardar = h("button", {onclick: async () => {
         const n = nombre.value.trim();
@@ -738,8 +748,17 @@
           datos.rubro = rubro.value;
           datos.etiquetas = ETIQ_RUBRO[rubro.value];
         }
+        const nuevoEmail = accEmail.value.trim().toLowerCase();
+        const cambioAcceso = (nuevoEmail && nuevoEmail !== emailActual) || accClave.value;
         try {
           await updateDoc(d.ref, datos);
+          if (cambioAcceso) {
+            await httpsCallable(fns, "accesoAdmin")({
+              empresaId: d.id,
+              email: nuevoEmail !== emailActual ? nuevoEmail : "",
+              password: accClave.value,
+            });
+          }
           cerrar();
           recargar();
         } catch (x) {
@@ -756,6 +775,10 @@
           h("label", {}, "Mensaje de bienvenida del bot", bienvenida),
           h("p", {class: "nota"}, "Cambiar el rubro actualiza cómo se llaman los " +
             "turnos, profesionales y clientes. No toca los datos ya cargados."),
+          h("strong", {}, "Acceso del administrador"),
+          h("div", {class: "dos"},
+              h("label", {}, "Email", accEmail),
+              h("label", {}, "Nueva contraseña (mín. 8)", accClave)),
           err,
           h("div", {class: "pie"},
               h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"),
@@ -815,16 +838,36 @@
       const iaTope = h("input", {type: "number", min: 0, step: 50,
         value: String(e.ia?.limiteMes ?? 300)});
       const iaUso = h("p", {class: "nota", style: "margin:0"}, "Cargando uso…");
+      const alertaIa = h("span", {class: "badge pausada", hidden: true});
+      const recOn = h("input", {type: "checkbox", checked: e.recontactoActivo === true});
+      const guardarRec = h("button", {class: "sec", onclick: async () => {
+        try {
+          await updateDoc(d.ref, {recontactoActivo: recOn.checked});
+          aviso(msg, "Recontacto guardado ✓", true);
+        } catch (err) {
+          aviso(msg, "No se pudo guardar: " + err.message);
+        }
+      }}, "Guardar recontacto");
       const mesZona = new Date().toLocaleDateString("en-CA",
           {timeZone: e.zonaHoraria || "America/Argentina/Buenos_Aires"}).slice(0, 7);
       getDoc(doc(db, `empresas/${d.id}/iaUso/${mesZona}`)).then((u) => {
         const x = u.exists() ? u.data() : {};
         // Tarifas de Haiku 5.5 (USD por millón de tokens); es un estimado.
         const usd = ((x.tokensIn || 0) * 0.10 + (x.tokensOut || 0) * 0.50) / 1e6;
+        const limite = e.ia?.limiteMes ?? 300;
+        const pct = limite > 0 ? Math.round((x.respuestas || 0) / limite * 100) : 100;
+        const motivo = {tope: "se alcanzó el tope", api: "falló la API de Anthropic"};
         iaUso.textContent = `Este mes: ${x.respuestas || 0} respuestas ` +
           `(${x.derivadas || 0} derivadas a una persona) · ` +
           `costo estimado US$ ${usd.toFixed(3)}` +
-          (x.topeAt ? " · TOPE ALCANZADO" : "");
+          (x.topeAt ? " · TOPE ALCANZADO" : "") +
+          (x.omitidas ? ` · ${x.omitidas} sin responder` +
+            (x.ultimoProblema ? ` (último motivo: ${motivo[x.ultimoProblema.motivo] ||
+              x.ultimoProblema.motivo})` : "") : "");
+        if (e.ia?.activa === true && pct >= 80) {
+          alertaIa.textContent = pct >= 100 ? "IA: tope alcanzado" : `IA: ${pct}% del tope`;
+          alertaIa.hidden = false;
+        }
       }).catch(() => { iaUso.textContent = ""; });
       const guardarIa = h("button", {class: "sec", onclick: async () => {
         const tope = Number(iaTope.value);
@@ -842,8 +885,10 @@
       return h("div", {class: "card emp"},
           h("div", {class: "cab"},
               h("div", {}, h("strong", {}, e.nombre), h("small", {}, d.id)),
-              h("span", {class: pausada ? "badge pausada" : "badge"},
-                  pausada ? "Pausada" : "Activa")),
+              h("div", {style: "display:flex;gap:6px;flex-wrap:wrap"},
+                  alertaIa,
+                  h("span", {class: pausada ? "badge pausada" : "badge"},
+                      pausada ? "Pausada" : "Activa"))),
           h("div", {class: "num"},
               h("label", {}, "Número de WhatsApp (Phone number ID)", num),
               guardarNum),
@@ -852,6 +897,10 @@
               h("label", {}, "Tope de respuestas por mes", iaTope),
               guardarIa),
           iaUso,
+          h("div", {class: "marca-form"},
+              h("label", {class: "chk"}, recOn,
+                  "Recontacto automático (avisar para volver a sacar turno)"),
+              guardarRec),
           h("div", {class: "marca-form"},
               h("label", {}, "Color", color),
               h("label", {}, "Logo (link de imagen)", logo),
@@ -1224,28 +1273,39 @@
     };
 
     /* ---------- Servicios y precios ---------- */
-    const leerServicio = (nombre, dur, precio) => {
+    const leerServicio = (nombre, dur, precio, rec) => {
       const datos = {
         nombre: nombre.value.trim(),
         duracionMin: Number(dur.value),
         precio: Number(precio.value),
       };
+      if (rec) {
+        const m = rec.value.trim() === "" ? null : Number(rec.value);
+        if (m !== null && (!Number.isInteger(m) || m < 1 || m > 24)) return null;
+        datos.recontactoMeses = m;
+      }
       const valido = datos.nombre && datos.duracionMin > 0 && datos.precio >= 0;
       return valido ? datos : null;
     };
+    const campoRecontacto = (valor = "") => emp.recontactoActivo === true ?
+      h("input", {type: "number", min: 1, max: 24, step: 1,
+        placeholder: "No avisar", value: valor === null ? "" : String(valor)}) :
+      null;
 
     const filaServicio = (d, recargar) => {
       const s = d.data();
       const nombre = h("input", {value: s.nombre});
       const dur = h("input", {type: "number", min: 5, step: 5, value: s.duracionMin});
       const precio = h("input", {type: "number", min: 0, step: 500, value: s.precio});
+      const rec = campoRecontacto(s.recontactoMeses ?? "");
       const msg = h("span", {role: "status"});
       return h("div", {class: "fila"},
           h("label", {class: "ancho"}, "Servicio", nombre),
           h("label", {}, "Duración (min)", dur),
           h("label", {}, "Precio ($)", precio),
+          rec ? h("label", {}, "Avisar a los (meses)", rec) : [],
           h("button", {onclick: async () => {
-            const datos = leerServicio(nombre, dur, precio);
+            const datos = leerServicio(nombre, dur, precio, rec);
             if (!datos) return aviso(msg, "Revisá nombre, duración y precio.");
             try {
               await updateDoc(d.ref, datos);
@@ -1274,17 +1334,23 @@
         const nombre = h("input", {placeholder: "Ej.: Corte de pelo"});
         const dur = h("input", {type: "number", min: 5, step: 5, value: 30});
         const precio = h("input", {type: "number", min: 0, step: 500, value: 0});
+        const rec = campoRecontacto("");
         const msg = h("span", {role: "status"});
         el.replaceChildren(
             h("h2", {}, `${cap(et().servicio.p)} y precios`),
+            ...(rec ? [h("p", {class: "nota"},
+                `Si completás "Avisar a los (meses)", el bot le escribe a ${et().cliente.s} ` +
+                `cuando pasa ese plazo desde su último ${et().servicio.s}, para que saque ` +
+                `${et().turno.f ? "una" : "un"} ${et().turno.s}. Dejalo vacío para no avisar.`)] : []),
             ...snap.docs.map((d) => filaServicio(d, recargar)),
             h("h2", {}, `Agregar ${et().servicio.s}`),
             h("div", {class: "fila"},
                 h("label", {class: "ancho"}, "Nombre", nombre),
                 h("label", {}, "Duración (min)", dur),
                 h("label", {}, "Precio ($)", precio),
+                rec ? h("label", {}, "Avisar a los (meses)", rec) : [],
                 h("button", {onclick: async () => {
-                  const datos = leerServicio(nombre, dur, precio);
+                  const datos = leerServicio(nombre, dur, precio, rec);
                   if (!datos) return aviso(msg, "Revisá nombre, duración y precio.");
                   try {
                     await addDoc(col("servicios"), datos);
@@ -1935,6 +2001,22 @@
       const quitadas = new Set();
       let mes = [];
       let nombresHoy = [];
+      let avisos = [];
+      let creados = [];
+      if (emp.recontactoActivo === true) {
+        try {
+          const ini = Timestamp.fromDate(mesIni);
+          const [rs, cs] = await Promise.all([
+            getDocs(query(col("recontactos"), where("at", ">=", ini))),
+            getDocs(query(col("turnos"), where("creadoAt", ">=", ini))),
+          ]);
+          avisos = rs.docs.map((x) => x.data());
+          creados = cs.docs.map((x) => x.data());
+        } catch (x) { avisos = []; }
+      }
+      const volvieron = () => avisos.filter((r) => r.at && creados.some((t) =>
+        t.clienteId === r.clienteId && t.estado !== "cancelado" &&
+        t.creadoAt && t.creadoAt.toMillis() > r.at.toMillis())).length;
 
       const pintarChats = () => {
         const nl = sinLeer.length;
@@ -2004,6 +2086,17 @@
                                 h("span", {}, "Ausentismo (no vinieron o cancelaron)")),
                             h("div", {class: "stat tono-verde"}, h("b", {}, dinero(ingreso)),
                                 h("span", {}, "Ingresos estimados"))),
+                        h("div", {class: "stats"},
+                            h("div", {class: "stat tono-azul"},
+                                h("b", {}, String(mes.filter((t) => t.origen === "bot" &&
+                                  t.estado !== "cancelado").length)),
+                                h("span", {}, `${cap(et().turno.p)} sacados solos por el bot`)),
+                            ...(emp.recontactoActivo === true ? [
+                              h("div", {class: "stat"}, h("b", {}, String(avisos.length)),
+                                  h("span", {}, "Avisos para volver enviados")),
+                              h("div", {class: "stat tono-verde"}, h("b", {}, String(volvieron())),
+                                  h("span", {}, `${cap(et().cliente.p)} que sacaron ${et().turno.s} después`)),
+                            ] : [])),
                         h("p", {class: "nota"}, "Estimado con el precio de cada " +
                           `${et().servicio.s}; no cuenta lo cancelado.`),
                         h("button", {class: "sec", onclick: () => irA("clientes")},
@@ -2207,7 +2300,8 @@
       };
 
       const alActualizar = (snap) => {
-        convs = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+        convs = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+            .sort((a, b) => Number(!!(b.derivada && b.noLeidos > 0)) - Number(!!(a.derivada && a.noLeidos > 0)));
         pintarLista();
         if (tel) {
           el.estadoChat?.();

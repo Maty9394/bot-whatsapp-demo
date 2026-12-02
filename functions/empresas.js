@@ -155,4 +155,43 @@ const altaEmpresa = async (db, auth, datos) => {
   return {empresaId: id, uid: user.uid};
 };
 
-module.exports = {altaEmpresa, slug};
+// Lee o cambia el acceso (email y contraseña) del administrador de una
+// empresa. Sin email ni contraseña solo devuelve el email actual.
+const accesoAdmin = async (db, auth, datos) => {
+  const eid = String(datos.empresaId || "");
+  if (!eid) throw fallo("invalid-argument", "Falta la empresa.");
+  const q = await db.collection("usuarios")
+      .where("empresaId", "==", eid).where("rol", "==", "admin").limit(1).get();
+  if (q.empty) throw fallo("not-found", "La empresa no tiene administrador.");
+  const uid = q.docs[0].id;
+
+  const email = String(datos.email || "").trim().toLowerCase();
+  const password = String(datos.password || "");
+  const cambios = {};
+  if (email) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw fallo("invalid-argument", "El email no es válido.");
+    }
+    cambios.email = email;
+  }
+  if (password) {
+    if (password.length < 8) {
+      throw fallo("invalid-argument",
+          "La contraseña debe tener al menos 8 caracteres.");
+    }
+    cambios.password = password;
+  }
+  if (Object.keys(cambios).length) {
+    try {
+      await auth.updateUser(uid, cambios);
+    } catch (e) {
+      if (e.code === "auth/email-already-exists") {
+        throw fallo("already-exists", "Ya existe un usuario con ese email.");
+      }
+      throw e;
+    }
+  }
+  return {email: (await auth.getUser(uid)).email};
+};
+
+module.exports = {altaEmpresa, accesoAdmin, slug};
