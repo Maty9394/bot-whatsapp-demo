@@ -499,6 +499,8 @@
     .turno.cancelado, .turno.ausente { border-left-color: #c3cbd4; }
     .inicio .card > h2, .principal h2 { display: flex; align-items: center; gap: 8px; }
     .inicio .card > h2::before { content: ""; width: 4px; height: 1.05em; border-radius: 2px; background: var(--marca); }
+    .faq { display: grid; gap: 10px; margin-bottom: 10px; }
+    .faq label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
     .principal .card.prof, .principal .fila { border-top: 3px solid color-mix(in srgb, var(--marca) 55%, #fff); }
     .chat-item.activo { background: var(--marca-suave); box-shadow: inset 4px 0 0 var(--marca); }
     .cal-col.hoy { background: color-mix(in srgb, var(--marca) 7%, #fff); }
@@ -591,6 +593,7 @@
       clientes: "M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 20v-2a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8",
       servicios: "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
       profesionales: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0",
+      asistente: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
     };
     const icono = (id) => {
@@ -1421,6 +1424,97 @@
         }
       });
       return h("div", {class: "fila check"}, h("label", {}, check, o.nombre), msg);
+    };
+
+    /* ---------- Asistente con IA ---------- */
+    const MAX_FAQ = 40;
+    const vistaAsistente = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      const recargar = () => vistaAsistente(el);
+      try {
+        const [fq, aj] = await Promise.all([
+          getDocs(col("conocimiento")),
+          getDoc(doc(db, `empresas/${eid}/ajustes/ia`)),
+        ]);
+        const ajustes = aj.exists() ? aj.data() : {};
+        const tono = h("select", {},
+            h("option", {value: "cercano", selected: ajustes.tono !== "formal"},
+                "Cercano y amable"),
+            h("option", {value: "formal", selected: ajustes.tono === "formal"},
+                "Formal"));
+        const extra = h("textarea", {rows: 4, maxlength: 1500,
+          placeholder: "Ej: Cerramos los feriados. Atendemos urgencias por " +
+            "teléfono. Se paga en efectivo o transferencia."}, ajustes.extra || "");
+        const msgAj = h("p", {role: "status"});
+
+        const fila = (d) => {
+          const f = d ? d.data() : {};
+          const p = h("input", {value: f.pregunta || "", maxlength: 150,
+            placeholder: "Pregunta. Ej: ¿Hay estacionamiento?"});
+          const r = h("textarea", {rows: 2, maxlength: 500,
+            placeholder: "Respuesta. Ej: Sí, hay lugar en la puerta."}, f.respuesta || "");
+          const msg = h("p", {role: "status"});
+          return h("div", {class: "card faq"},
+              h("label", {}, "Pregunta", p),
+              h("label", {}, "Respuesta", r),
+              h("div", {class: "acciones"},
+                  h("button", {onclick: async () => {
+                    if (!p.value.trim() || !r.value.trim()) {
+                      return aviso(msg, "Completá la pregunta y la respuesta.");
+                    }
+                    if (!d && fq.size >= MAX_FAQ) {
+                      return aviso(msg, `Podés cargar hasta ${MAX_FAQ} preguntas.`);
+                    }
+                    const datos = {pregunta: p.value.trim(), respuesta: r.value.trim()};
+                    try {
+                      if (d) await updateDoc(d.ref, datos);
+                      else await addDoc(col("conocimiento"), datos);
+                      recargar();
+                    } catch (e) {
+                      aviso(msg, "No se pudo guardar: " + e.message);
+                    }
+                  }}, d ? "Guardar" : "Agregar"),
+                  d ? h("button", {class: "peligro", onclick: async () => {
+                    if (!confirm("¿Borrar esta pregunta?")) return;
+                    await deleteDoc(d.ref);
+                    recargar();
+                  }}, "Borrar") : []),
+              msg);
+        };
+
+        el.replaceChildren(
+            h("div", {class: "card"},
+                h("p", {style: "margin:0"},
+                    `El asistente responde a ${et().cliente.p} con tus ` +
+                    `${et().servicio.p} y precios, horarios y ` +
+                    `${emp.obrasSociales ? "obras sociales, " : ""}más lo que ` +
+                    "cargues acá. Si no sabe algo, pasa el chat a una persona " +
+                    "del equipo. No saca ni cancela turnos: para eso usa el menú.")),
+            h("h2", {}, "Cómo habla"),
+            h("div", {class: "card faq"},
+                h("label", {}, "Tono", tono),
+                h("label", {}, "Otros datos del negocio", extra),
+                h("div", {class: "acciones"},
+                    h("button", {onclick: async () => {
+                      try {
+                        await setDoc(doc(db, `empresas/${eid}/ajustes/ia`),
+                            {tono: tono.value, extra: extra.value.trim()},
+                            {merge: true});
+                        aviso(msgAj, "Guardado ✓", true);
+                      } catch (e) {
+                        aviso(msgAj, "No se pudo guardar: " + e.message);
+                      }
+                    }}, "Guardar")),
+                msgAj),
+            h("h2", {}, "Preguntas frecuentes"),
+            h("p", {class: "nota"}, "Cargá lo que más te preguntan. Respondé como " +
+              "querés que conteste el asistente: lo va a decir con sus palabras."),
+            ...fq.docs.map(fila),
+            h("h2", {}, "Agregar una nueva"),
+            fila(null));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
     };
 
     const vistaObras = async (el) => {
@@ -2392,6 +2486,7 @@
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
+      if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
 
       const contenido = h("div", {class: "cuerpo"});
       const titulo = h("h1", {});
@@ -2401,7 +2496,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras"].includes(id));
+          "obras", "asistente"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
