@@ -69,6 +69,19 @@ service cloud.firestore {
         allow read, write: if puede(eid);
       }
 
+      // Bloqueos de agenda, respuestas rapidas del chat y lista de espera.
+      match /bloqueos/{id} {
+        allow read, write: if puede(eid);
+      }
+
+      match /respuestas/{id} {
+        allow read, write: if puede(eid);
+      }
+
+      match /espera/{id} {
+        allow read, delete: if puede(eid);
+      }
+
       match /servicios/{id} {
         allow read, write: if puede(eid);
       }

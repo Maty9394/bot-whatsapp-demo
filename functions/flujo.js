@@ -3,6 +3,7 @@ const {DateTime} = require("luxon");
 const wa = require("./wa");
 const turnos = require("./turnos");
 const {etiquetasDe, concordar} = require("./rubros");
+const espera = require("./espera");
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // Vocabulario del rubro de la empresa (turno/clase, peluquero/entrenador...).
@@ -84,8 +85,10 @@ const elegirDia = async (c, servicioId, profId) => {
   const dias = await turnos.diasConTurnos(
       c.db, c.eid, prof, servicio, c.emp.zonaHoraria);
   if (!dias.length) {
-    return sinOpciones(c,
-        `No hay ${voc(c).ts} disponibles en los próximos días.`);
+    return wa.botones(c.phoneId, c.from,
+        `No hay ${voc(c).ts} disponibles en los próximos días. ` +
+        "Si querés, te avisamos apenas se libere uno.",
+        [[`wl|${servicioId}|${profId}`, "Avisarme"], ["menu", "Volver"]]);
   }
   const filas = dias.map((f) => ({
     id: `dia|${servicioId}|${profId}|${f}`,
@@ -172,11 +175,28 @@ const agendar = async (c, servicioId, profId, fecha, hora) => {
     await say(c, "Ese horario ya no está disponible. Elegí otro.");
     return elegirHora(c, servicioId, profId, fecha);
   }
+  await espera.cerrar(c.db, c.eid, c.from, servicioId);
   await say(c, `✅ *${cap(voc(c).t)} ${voc(c).g.confirmado}*\n\n` +
     `*${servicio.nombre}* con ${prof.nombre}\n` +
     `${titulo(fecha)} a las ${hora}\n${c.emp.direccion}\n\n` +
     `Si necesitás cancelar, entrá a *Mis ${voc(c).ts}*.`);
   return menu(c, "¿Te ayudo con algo más?");
+};
+
+// Alguien de la lista de espera acepto un horario que se libero.
+const tomarLiberado = async (c, servicioId, profId, fecha, hora) => {
+  const [prof, servicio] = await Promise.all([
+    cargar(c, "profesionales", profId),
+    cargar(c, "servicios", servicioId),
+  ]);
+  const libres = prof && servicio ? await turnos.slotsDelDia(
+      c.db, c.eid, prof, servicio, fecha, c.emp.zonaHoraria) : [];
+  if (!libres.includes(hora)) {
+    await say(c, "Ese horario ya lo tomó otra persona. Seguimos avisándote " +
+      "si se libera otro.");
+    return menu(c, "¿Te ayudo con algo más?");
+  }
+  return pedirNombreOConfirmar(c, servicioId, profId, fecha, hora);
 };
 
 const misTurnos = async (c) => {
@@ -219,6 +239,7 @@ const cancelar = async (c, id) => {
     canceladoAt: FieldValue.serverTimestamp(),
   });
   await say(c, `Listo, cancelamos tu ${voc(c).t}.`);
+  await espera.notificar(c.db, c.eid, c.emp, t, c.phoneId);
   return menu(c, "¿Te ayudo con algo más?");
 };
 
@@ -272,6 +293,13 @@ const procesar = async (c, msg, conv) => {
     case "no":
       await say(c, "Listo, no se agendó nada.");
       return menu(c, "¿Te ayudo con algo más?");
+    case "wl":
+      await espera.anotar(c.db, c.eid,
+          {cliente: c.from, servicioId: a[0], profId: a[1]});
+      await say(c,
+          `Listo, te avisamos por acá apenas se libere un ${voc(c).t}.`);
+      return menu(c, "¿Te ayudo con algo más?");
+    case "we": return tomarLiberado(c, a[0], a[1], a[2], a[3]);
     case "mis_turnos": return misTurnos(c);
     case "cx": return pedirCancelar(c, a[0]);
     case "cxok": return cancelar(c, a[0]);

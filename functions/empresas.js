@@ -84,6 +84,16 @@ const cargarEjemplos = (batch, ref, rubro, conObras) => {
   }
 };
 
+// Respuestas rapidas para el chat del panel; cada empresa las edita.
+const respuestasBase = (direccion) => [
+  ...(direccion ?
+    [["direccion", "Dirección", `Estamos en ${direccion}.`]] : []),
+  ["momento", "Un momento",
+    "Dame un momento que lo reviso y te respondo."],
+  ["gracias", "Gracias",
+    "¡Gracias por escribirnos! Cualquier cosa, estamos a disposición."],
+];
+
 const altaEmpresa = async (db, auth, datos) => {
   const v = validar(datos);
 
@@ -128,6 +138,8 @@ const altaEmpresa = async (db, auth, datos) => {
     activa: true,
     creadaAt: FieldValue.serverTimestamp(),
   });
+  respuestasBase(v.direccion).forEach(([clave, titulo, texto]) =>
+    batch.set(ref.collection("respuestas").doc(clave), {titulo, texto}));
   if (v.phoneId) batch.set(db.doc(`numeros/${v.phoneId}`), {empresaId: id});
   batch.set(db.doc(`usuarios/${user.uid}`), {empresaId: id, rol: "admin"});
   if (datos.ejemplos === true) {

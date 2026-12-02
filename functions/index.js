@@ -12,6 +12,7 @@ const {enviarRecordatorios} = require("./recordatorios");
 const {altaEmpresa} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
+const panel = require("./panelTurnos");
 
 initializeApp();
 const db = getFirestore();
@@ -125,3 +126,22 @@ exports.enviarMensaje = onCall({secrets: [TOKEN]}, async (req) => {
     throw new HttpsError("internal", "No se pudo enviar el mensaje.");
   }
 });
+
+// Funciones del panel para agendar, mover y cancelar turnos. Avisan al
+// cliente por WhatsApp, por eso necesitan el token.
+const delPanel = (fn) => onCall({secrets: [TOKEN]}, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await fn(db, uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error en el panel", {message: e.message});
+    throw new HttpsError("internal", "No se pudo completar la acción.");
+  }
+});
+
+exports.horariosLibres = delPanel(panel.horariosLibres);
+exports.crearTurno = delPanel(panel.crearTurno);
+exports.reprogramarTurno = delPanel(panel.reprogramarTurno);
+exports.cancelarTurno = delPanel(panel.cancelarTurno);
