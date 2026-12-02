@@ -88,6 +88,11 @@ service cloud.firestore {
         allow read, write: if puede(eid);
       }
 
+      // Consultas que el asistente no supo responder (solo el texto).
+      match /iaPendientes/{id} {
+        allow read, delete: if puede(eid);
+      }
+
       match /iaUso/{mes} {
         allow read: if esSuper();
       }

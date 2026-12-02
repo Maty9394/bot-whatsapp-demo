@@ -316,6 +316,7 @@ const procesar = async (c, msg, conv) => {
       // Texto libre: si la empresa tiene el asistente con IA, responde él.
       if (!c.opcion && c.raw && !pide) {
         const r = await ia.responder(c);
+        if (r?.menu) return menu(c, "Claro, elegí una opción:");
         if (r) return r;
       }
       return menu(c, "Elegí una opción del menú:");
