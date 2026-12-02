@@ -20,7 +20,7 @@
         -apple-system, Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
-    #app { max-width: 880px; margin: 0 auto; padding: 0 16px 48px; }
+    #app { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; }
     h1 { font-size: 1.35rem; font-weight: 650; letter-spacing: -.01em; margin: 0; }
     h2 { font-size: 1.05rem; font-weight: 650; margin: 28px 0 10px; }
     strong { font-weight: 600; }
@@ -442,8 +442,8 @@
     .arriba { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 0 18px; }
     .arriba h1 { font-size: 1.6rem; }
     .arriba small { color: var(--tenue); }
-    .cuerpo { max-width: 920px; }
-    .shell.ancho .cuerpo { max-width: 1240px; }
+    .cuerpo { max-width: none; }
+    .shell.angosto .cuerpo { max-width: 960px; }
     .chats { height: calc(100vh - 150px); }
     .hero {
       display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
@@ -2343,6 +2343,8 @@
         unsub?.();
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
+        $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
+          "obras"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
