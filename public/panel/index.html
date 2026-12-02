@@ -371,11 +371,13 @@
     .horas button.elegida { background: var(--marca); color: #fff; }
     .modal .pie { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     .inicio { display: grid; gap: 18px; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-    .stat { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; display: grid; gap: 2px; }
-    .stat b { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .stat span { color: var(--tenue); font-size: .88rem; }
-    .stat.alerta b { color: var(--rojo); }
+    .inicio .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding-bottom: 0; }
+    .inicio .stat { background: var(--papel); border-radius: var(--radio); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; display: grid; gap: 2px; }
+    .inicio .stat b { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .stats-chats { display: contents; }
+    .inicio .stat span { color: var(--tenue); font-size: .88rem; }
+    .inicio .stat.alerta { background: var(--rojo-suave); }
+    .inicio .stat.alerta b, .inicio .stat.alerta span { color: var(--rojo); }
     .inicio .dos-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; align-items: start; }
     .inicio h2 { margin: 0 0 8px; font-size: 1.05rem; }
     .mini { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linea); font-size: .94rem; }
@@ -388,10 +390,13 @@
     .chip.edit { color: var(--tenue); }
     .bloq { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linea); flex-wrap: wrap; }
     .bloq small { color: var(--tenue); display: block; }
+    .form-bloq { display: grid; gap: 12px; }
+    .form-bloq label { display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
+    .form-bloq .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .cal-bloq { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, #f0f2f5, #f0f2f5 6px, #e6e9ee 6px, #e6e9ee 12px); opacity: .85; pointer-events: none; }
     nav .cuenta { background: var(--rojo); color: #fff; border-radius: 999px; font-size: .74rem; padding: 1px 7px; margin-left: 6px; }
     @media (max-width: 700px) { .inicio .dos-col { grid-template-columns: 1fr; } }
-    .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .94rem; z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 92vw; }
+    .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .94rem; z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 92vw; }
     .toast.ver { opacity: 1; }
 </style>
 </head>
@@ -1331,7 +1336,7 @@
                 await deleteDoc(doc(db, `empresas/${eid}/bloqueos/${b.id}`));
                 seccionBloqueos(profes, el);
               }}, "Quitar"))) : [h("p", {class: "nota"}, "No hay días bloqueados.")]),
-          h("div", {class: "card prof", style: "margin-top:12px"},
+          h("div", {class: "card form-bloq", style: "margin-top:12px"},
               h("div", {class: "dos"},
                   h("label", {}, cap(et().profesional.s), quien),
                   h("label", {}, "Motivo (opcional)", motivo)),
@@ -1451,7 +1456,7 @@
       const mesFin = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1);
       const hoy = iso(ahora);
       const dinero = (n) => "$" + Math.round(n).toLocaleString("es-AR");
-      const pChats = h("div", {class: "stats"});
+      const pChats = h("div", {class: "stats-chats"});
       const cuerpo = h("div", {class: "inicio"});
       const quitadas = new Set();
       let mes = [];
@@ -1500,8 +1505,8 @@
                 h("div", {class: "stat"}, h("b", {}, String(vivos.length)),
                     h("span", {}, `${cap(et().turno.p)} de hoy`)),
                 h("div", {class: "stat" + (pend ? " alerta" : "")},
-                    h("b", {}, String(pend)), h("span", {}, "Sin confirmar hoy"))),
-            pChats,
+                    h("b", {}, String(pend)), h("span", {}, "Sin confirmar hoy")),
+                pChats),
             h("div", {class: "dos-col"},
                 h("div", {class: "card"},
                     h("h2", {}, "Lo que sigue hoy"),
