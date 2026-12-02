@@ -54,12 +54,19 @@ const datos = (emp, d) => {
         `- ${s.nombre} (${s.duracionMin} min): ${plata(s.precio)}`));
   }
   const pros = d.profesionales.filter((p) => p.activo !== false);
-  if (pros.length) {
+  const hor = (p) => (p.horarios || []).map((h) =>
+    `${DIAS[h.dia]} ${h.desde} a ${h.hasta}`).join(", ");
+  const nom = (p) => p.nombre + (p.especialidad ?
+    ` (${p.especialidad})` : "");
+  const con = pros.filter(hor);
+  if (con.length) {
     l.push(`${e.profesional.p} y horarios de atención:`);
-    pros.forEach((p) => l.push(`- ${p.nombre}${p.especialidad ?
-      ` (${p.especialidad})` : ""}: ` + ((p.horarios || []).map((h) =>
-      `${DIAS[h.dia]} ${h.desde} a ${h.hasta}`).join(", ") ||
-      "sin horarios cargados")));
+    con.forEach((p) => l.push(`- ${nom(p)}: ${hor(p)}`));
+  }
+  const sin = pros.filter((p) => !hor(p));
+  if (sin.length) {
+    l.push(`Atienden también (horarios a confirmar con el equipo): ` +
+      `${sin.map(nom).join(", ")}.`);
   }
   if (emp.obrasSociales) {
     const os = d.obras.filter((o) => o.aceptada).map((o) => o.nombre);
