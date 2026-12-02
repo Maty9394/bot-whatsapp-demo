@@ -478,7 +478,30 @@
       .chats { height: calc(100vh - 200px); }
       .toast { bottom: auto; top: 118px; }
     }
-  </style>
+      /* ---------- Más color ---------- */
+    body { background: color-mix(in srgb, var(--marca) 5%, #f2f4f8); }
+    .inicio .stat { border-top-color: var(--linea); }
+    .inicio .stat.tono-marca { background: var(--marca-suave); border-top-color: var(--marca); }
+    .inicio .stat.tono-marca b { color: var(--marca-osc); }
+    .inicio .stat.tono-ambar { background: var(--ambar-suave); border-top-color: var(--ambar); }
+    .inicio .stat.tono-ambar b, .inicio .stat.tono-ambar span { color: #8a5a10; }
+    .inicio .stat.tono-azul { background: #e6eefb; border-top-color: var(--azul); }
+    .inicio .stat.tono-azul b, .inicio .stat.tono-azul span { color: var(--azul); }
+    .inicio .stat.tono-rojo { background: var(--rojo-suave); border-top-color: var(--rojo); }
+    .inicio .stat.tono-rojo b, .inicio .stat.tono-rojo span { color: var(--rojo); }
+    .inicio .stat.tono-verde { background: #e4f5ea; border-top-color: #1f8f4e; }
+    .inicio .stat.tono-verde b { color: #17683a; }
+    .turno { border-left: 5px solid var(--linea); }
+    .turno.reservado { border-left-color: var(--ambar); background: linear-gradient(90deg, var(--ambar-suave), #fff 38%); }
+    .turno.confirmado { border-left-color: var(--marca); background: linear-gradient(90deg, var(--marca-suave), #fff 38%); }
+    .turno.asistio { border-left-color: var(--azul); background: linear-gradient(90deg, #e6eefb, #fff 38%); }
+    .turno.cancelado, .turno.ausente { border-left-color: #c3cbd4; }
+    .inicio .card > h2, .principal h2 { display: flex; align-items: center; gap: 8px; }
+    .inicio .card > h2::before { content: ""; width: 4px; height: 1.05em; border-radius: 2px; background: var(--marca); }
+    .principal .card.prof, .principal .fila { border-top: 3px solid color-mix(in srgb, var(--marca) 55%, #fff); }
+    .chat-item.activo { background: var(--marca-suave); box-shadow: inset 4px 0 0 var(--marca); }
+    .cal-col.hoy { background: color-mix(in srgb, var(--marca) 7%, #fff); }
+</style>
 </head>
 <body>
   <div id="app"><p class="nota">Cargando…</p></div>
@@ -1694,9 +1717,9 @@
         const nl = sinLeer.length;
         const pers = sinLeer.filter((c) => c.derivada).length;
         pChats.replaceChildren(
-            h("div", {class: "stat" + (nl ? " alerta" : "")},
+            h("div", {class: "stat" + (nl ? " tono-azul" : "")},
                 h("b", {}, String(nl)), h("span", {}, "Chats sin leer")),
-            h("div", {class: "stat" + (pers ? " alerta" : "")},
+            h("div", {class: "stat" + (pers ? " tono-rojo" : "")},
                 h("b", {}, String(pers)), h("span", {}, "Esperan a una persona")));
       };
 
@@ -1731,9 +1754,9 @@
                 h("button", {onclick: () => formTurno({alListo: toast})},
                     `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
             h("div", {class: "stats"},
-                h("div", {class: "stat"}, h("b", {}, String(vivos.length)),
+                h("div", {class: "stat tono-marca"}, h("b", {}, String(vivos.length)),
                     h("span", {}, `${cap(et().turno.p)} de hoy`)),
-                h("div", {class: "stat" + (pend ? " alerta" : "")},
+                h("div", {class: "stat" + (pend ? " tono-ambar" : "")},
                     h("b", {}, String(pend)), h("span", {}, "Sin confirmar hoy")),
                 pChats),
             h("div", {class: "dos-col"},
@@ -1751,12 +1774,12 @@
                     h("div", {class: "card"},
                         h("h2", {}, "Este mes"),
                         h("div", {class: "stats"},
-                            h("div", {class: "stat"}, h("b", {}, String(mes.length)),
+                            h("div", {class: "stat tono-marca"}, h("b", {}, String(mes.length)),
                                 h("span", {}, `${cap(et().turno.p)} agendad${et().turno.f ? "as" : "os"}`)),
-                            h("div", {class: "stat" + (aus >= 20 ? " alerta" : "")},
+                            h("div", {class: "stat " + (aus >= 20 ? "tono-rojo" : "tono-ambar")},
                                 h("b", {}, aus + "%"),
                                 h("span", {}, "Ausentismo (no vinieron o cancelaron)")),
-                            h("div", {class: "stat"}, h("b", {}, dinero(ingreso)),
+                            h("div", {class: "stat tono-verde"}, h("b", {}, dinero(ingreso)),
                                 h("span", {}, "Ingresos estimados"))),
                         h("p", {class: "nota"}, "Estimado con el precio de cada " +
                           `${et().servicio.s}; no cuenta lo cancelado.`),
