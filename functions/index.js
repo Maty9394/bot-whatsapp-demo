@@ -17,6 +17,7 @@ const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
 const series = require("./series");
 const cobros = require("./cobros");
+const estadisticas = require("./estadisticas");
 const simulador = require("./simulador");
 
 initializeApp();
@@ -191,7 +192,10 @@ exports.cancelarTurno = delPanel(panel.cancelarTurno);
 exports.crearSerie = delPanel(series.crearSerie);
 exports.cancelarSerie = delPanel(series.cancelarSerie);
 exports.registrarPago = delPanel(cobros.registrarPago);
+exports.venderPack = delPanel(cobros.venderPack);
+exports.anularPack = delPanel(cobros.anularPack);
 exports.resumenGestion = delPanel(cobros.resumenGestion);
+exports.estadisticas = delPanel(estadisticas.estadisticas);
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {

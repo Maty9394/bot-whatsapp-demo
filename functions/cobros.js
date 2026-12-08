@@ -10,6 +10,9 @@ const {acceso, fallo} = require("./acceso");
 //   {tipo: "alquiler", valor: 150000} el profesional cobra todo y paga un
 //                                    alquiler fijo por mes al consultorio.
 const MEDIOS = ["efectivo", "transferencia", "tarjeta", "obra social", "otro"];
+// Medio especial: descuenta una sesion de un pack prepago del paciente.
+const PACK = "pack";
+const MAX_SESIONES_PACK = 100;
 const MAX_MONTO = 100000000;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -25,14 +28,53 @@ const registrarPago = async (db, uid, d) => {
   if (!t) throw fallo("not-found", "No encontramos ese turno.");
   const ref = db.doc(`empresas/${eid}/turnos/${t.id}`);
   if (d.deshacer === true) {
-    await ref.update({
-      pagado: false, pagoMonto: FieldValue.delete(),
-      pagoMedio: FieldValue.delete(), pagoAt: FieldValue.delete(),
+    await db.runTransaction(async (tx) => {
+      // Lecturas antes que escrituras (lo exige Firestore).
+      const pack = t.pagoPackId ?
+        await tx.get(db.doc(`empresas/${eid}/packs/${t.pagoPackId}`)) : null;
+      if (pack?.exists) {
+        tx.update(pack.ref, {
+          usadas: Math.max(0, (pack.data().usadas || 0) - 1), activo: true,
+        });
+      }
+      tx.update(ref, {
+        pagado: false, pagoMonto: FieldValue.delete(),
+        pagoMedio: FieldValue.delete(), pagoAt: FieldValue.delete(),
+        pagoPackId: FieldValue.delete(),
+      });
     });
     return {ok: true};
   }
   if (t.estado === "cancelado") {
     throw fallo("failed-precondition", "Ese turno está cancelado.");
+  }
+  if (d.medio === PACK) {
+    if (t.pagado === true) {
+      throw fallo("failed-precondition", "Ese turno ya está cobrado.");
+    }
+    const usado = await db.runTransaction(async (tx) => {
+      const q = await tx.get(db.collection(`empresas/${eid}/packs`)
+          .where("clienteId", "==", t.clienteId).where("activo", "==", true));
+      const pack = q.docs
+          .filter((x) => (x.data().usadas || 0) < x.data().sesiones)
+          .sort((a, b) => (a.data().creadoAt?.toMillis?.() || 0) -
+            (b.data().creadoAt?.toMillis?.() || 0))[0];
+      if (!pack) return null;
+      const p = pack.data();
+      const usadas = (p.usadas || 0) + 1;
+      tx.update(pack.ref, {usadas, activo: usadas < p.sesiones});
+      const valor = Math.round((p.monto || 0) / p.sesiones);
+      tx.update(ref, {
+        pagado: true, pagoMonto: valor, pagoMedio: PACK, pagoPackId: pack.id,
+        pagoAt: FieldValue.serverTimestamp(), pagoPor: uid,
+      });
+      return {packId: pack.id, valor, restan: p.sesiones - usadas};
+    });
+    if (!usado) {
+      throw fallo("failed-precondition",
+          "El paciente no tiene sesiones prepagas disponibles.");
+    }
+    return {ok: true, ...usado};
   }
   const monto = Number(d.monto);
   if (!Number.isFinite(monto) || monto < 0 || monto > MAX_MONTO) {
@@ -46,6 +88,49 @@ const registrarPago = async (db, uid, d) => {
     pagado: true, pagoMonto: Math.round(monto), pagoMedio: medio,
     pagoAt: FieldValue.serverTimestamp(), pagoPor: uid,
   });
+  return {ok: true};
+};
+
+// Vende un pack de sesiones prepagas a un paciente. El dinero entra al
+// venderlo; al usar cada sesion se anota el valor proporcional en el turno.
+const venderPack = async (db, uid, d) => {
+  const {eid} = await acceso(db, uid, d);
+  const tel = String(d.clienteId || "");
+  const cli = await db.doc(`empresas/${eid}/clientes/${tel}`).get();
+  if (!cli.exists) throw fallo("not-found", "No encontramos al paciente.");
+  const sesiones = Number(d.sesiones);
+  if (!Number.isInteger(sesiones) || sesiones < 1 ||
+      sesiones > MAX_SESIONES_PACK) {
+    throw fallo("invalid-argument",
+        `Las sesiones deben ser entre 1 y ${MAX_SESIONES_PACK}.`);
+  }
+  const monto = Number(d.monto);
+  if (!Number.isFinite(monto) || monto < 0 || monto > MAX_MONTO) {
+    throw fallo("invalid-argument", "El monto no es válido.");
+  }
+  const medio = String(d.medio || "");
+  if (!MEDIOS.includes(medio)) {
+    throw fallo("invalid-argument", "Elegí cómo se pagó.");
+  }
+  const ref = db.collection(`empresas/${eid}/packs`).doc();
+  await ref.set({
+    clienteId: tel, sesiones, usadas: 0, monto: Math.round(monto), medio,
+    activo: true, creadoAt: FieldValue.serverTimestamp(), creadoPor: uid,
+  });
+  return {ok: true, id: ref.id};
+};
+
+// Anula un pack que todavia no se uso (por una carga equivocada).
+const anularPack = async (db, uid, d) => {
+  const {eid} = await acceso(db, uid, d);
+  const ref = db.doc(`empresas/${eid}/packs/${String(d.packId || "-")}`);
+  const p = await ref.get();
+  if (!p.exists) throw fallo("not-found", "No encontramos ese pack.");
+  if ((p.data().usadas || 0) > 0) {
+    throw fallo("failed-precondition",
+        "Ese pack ya tiene sesiones usadas, no se puede anular.");
+  }
+  await ref.delete();
   return {ok: true};
 };
 
@@ -145,7 +230,8 @@ const resumenGestion = async (db, uid, d) => {
   return {
     ...r,
     pendientes: pend.map((t) => ({
-      turnoId: t.id, cliente: nombres[t.clienteId] || `+${t.clienteId}`,
+      turnoId: t.id, clienteId: t.clienteId,
+      cliente: nombres[t.clienteId] || `+${t.clienteId}`,
       servicio: t.servicioNombre, profesional: t.profesionalNombre,
       precio: t.precio || 0, inicio: t.inicio.toMillis(),
     })),
@@ -153,5 +239,5 @@ const resumenGestion = async (db, uid, d) => {
 };
 
 module.exports = {
-  registrarPago, resumenGestion, calcular, liquidacionValida, MEDIOS,
+  registrarPago, venderPack, anularPack, resumenGestion, calcular, liquidacionValida, MEDIOS,
 };

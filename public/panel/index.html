@@ -99,6 +99,9 @@
     nav button.activo { color: var(--marca); border-bottom-color: var(--marca); }
 
     /* Agenda: una linea de tiempo por dia */
+    .recibo { white-space: pre-wrap; background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; padding: 12px; font: 14px/1.5 "Inter", sans-serif; margin: 0 0 12px; }
+    .barra-fina { height: 4px; border-radius: 2px; background: var(--marca); margin-top: 4px; opacity: .55; }
+    a.boton { display: inline-flex; align-items: center; background: var(--marca); color: #fff; border-radius: 10px; padding: 0 16px; min-height: 40px; text-decoration: none; font-weight: 600; }
     .opciones-sim { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 4px; }
     .opciones-sim button { font-size: .86rem; padding: 5px 10px; }
     .opciones-sim.vieja { opacity: .45; pointer-events: none; }
@@ -617,6 +620,7 @@
       asistente: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
       gestion: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+      estadisticas: "M3 3v18h18M7 15l4-4 3 3 5-6",
       probar: "M6 4l14 8-14 8z",
     };
     const icono = (id) => {
@@ -1267,10 +1271,65 @@
     const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
 
     // Anota el cobro de un turno (monto y cómo se pagó).
+    // Packs de sesiones prepagas con sesiones disponibles.
+    const packsDe = async (tel) => {
+      if (!tel) return [];
+      const snap = await getDocs(query(col("packs"), where("clienteId", "==", tel)));
+      return snap.docs.map((d) => ({id: d.id, ...d.data()}))
+          .filter((x) => x.activo === true && (x.usadas || 0) < x.sesiones);
+    };
+
+    // Recibo de un cobro: se copia o se abre en WhatsApp para mandarlo.
+    const reciboTurno = async (t) => {
+      const nombre = (await nombreDe(t.clienteId)) || "";
+      const fecha = t.inicio.toDate().toLocaleDateString("es-AR",
+          {day: "2-digit", month: "2-digit", year: "numeric"});
+      const texto = [
+        `Recibo - ${emp.nombre}`,
+        nombre ? `${cap(et().cliente.s)}: ${nombre}` : null,
+        `Fecha: ${fecha} ${hora(t.inicio)}`,
+        `${cap(et().servicio.s)}: ${t.servicioNombre || ""}`,
+        `${cap(et().profesional.s)}: ${t.profesionalNombre || ""}`,
+        `Importe: ${pesos(t.pagoMonto)}`,
+        `Forma de pago: ${t.pagoMedio === "pack" ? "pack prepago" : t.pagoMedio || ""}`,
+        `Nº ${t.id.slice(0, 8).toUpperCase()}`,
+        "Comprobante interno, no válido como factura.",
+      ].filter(Boolean).join("\n");
+      let cerrar = () => {};
+      cerrar = modal("Recibo",
+          h("pre", {class: "recibo"}, texto),
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: async () => {
+                try {
+                  await navigator.clipboard.writeText(texto);
+                  toast("Copiado ✓");
+                } catch (e) {
+                  toast("No se pudo copiar.");
+                }
+              }}, "Copiar"),
+              h("a", {class: "boton", target: "_blank", rel: "noopener",
+                href: `https://wa.me/${t.clienteId}?text=${encodeURIComponent(texto)}`},
+              "Abrir en WhatsApp"),
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
+    };
+
     const cobrarTurno = (t, alListo = () => {}) => {
       const monto = h("input", {type: "number", min: 0, step: 500, value: t.precio || 0});
       const medio = h("select", {}, ["efectivo", "transferencia", "tarjeta",
         "obra social", "otro"].map((m) => h("option", {value: m}, cap(m))));
+      const cajaMonto = h("label", {}, "Monto cobrado ($)", monto);
+      // Si el paciente tiene sesiones prepagas, se ofrece descontar una.
+      packsDe(t.clienteId).then((packs) => {
+        const restan = packs.reduce((a, x) => a + x.sesiones - (x.usadas || 0), 0);
+        if (!restan) return;
+        medio.prepend(h("option", {value: "pack"},
+            `Pack prepago (le quedan ${restan})`));
+        medio.value = "pack";
+        cajaMonto.hidden = true;
+      }).catch(() => {});
+      medio.addEventListener("change", () => {
+        cajaMonto.hidden = medio.value === "pack";
+      });
       const err = h("p", {role: "alert"});
       const ok = h("button", {}, "Registrar cobro");
       let cerrar = () => {};
@@ -1290,7 +1349,7 @@
       });
       cerrar = modal("Registrar cobro",
           h("p", {class: "nota"}, `${t.servicioNombre || ""} · ${t.profesionalNombre || ""}`),
-          h("label", {}, "Monto cobrado ($)", monto),
+          cajaMonto,
           h("label", {}, "Cómo se pagó", medio),
           err,
           h("div", {class: "pie"},
@@ -1326,8 +1385,9 @@
                 onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : [],
             ["reservado", "confirmado", "asistio"].includes(t.estado) ?
               (t.pagado ?
-                h("button", {class: "sec", title: "Deshacer el cobro",
-                  onclick: () => deshacerCobro(t)}, `Cobrado ${pesos(t.pagoMonto)} ✓`) :
+                [h("button", {class: "sec", title: "Deshacer el cobro",
+                  onclick: () => deshacerCobro(t)}, `Cobrado ${pesos(t.pagoMonto)} ✓`),
+                h("button", {class: "sec", onclick: () => reciboTurno(t)}, "Recibo")] :
                 h("button", {class: "sec", onclick: () => cobrarTurno(t)}, "Cobrar")) : []));
 
     const DIAS_SEM = ["", "lunes", "martes", "miércoles", "jueves", "viernes",
@@ -1742,6 +1802,82 @@
     };
 
     /* ---------- Gestión: cobros y liquidación ---------- */
+    const vistaEstadisticas = (el) => {
+      const hoy = new Date();
+      const mes = h("input", {type: "month",
+        value: `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`});
+      const cuerpo = h("div", {});
+      const stat = (valor, texto, tono = "") => h("div", {class: `stat ${tono}`},
+          h("b", {}, valor), h("span", {}, texto));
+      const nombreMes = (m) => {
+        const [a, n] = m.split("-").map(Number);
+        return cap(new Date(a, n - 1, 1).toLocaleDateString("es-AR", {month: "short", year: "2-digit"}));
+      };
+      const pctTxt = (n) => (n === null ? "—" : `${String(n).replace(".", ",")}%`);
+
+      const cargar = async () => {
+        if (!mes.value) return;
+        cuerpo.replaceChildren(h("p", {class: "nota"}, "Calculando…"));
+        try {
+          const r = await llamar("estadisticas", {mes: mes.value});
+          const act = r.meses[r.meses.length - 1];
+          const maxIng = Math.max(1, ...r.meses.map((m) => m.ingresos));
+          cuerpo.replaceChildren(
+              h("div", {class: "stats"},
+                  stat(String(act.turnos), `${cap(et().turno.p)} del mes`, "tono-marca"),
+                  stat(String(act.asistio), "Asistieron"),
+                  stat(pctTxt(act.ausentismo), "Ausentismo", act.ausentismo > 15 ? "tono-ambar" : ""),
+                  stat(pesos(act.ingresos), "Cobrado en el mes", "tono-verde")),
+              h("div", {class: "card"},
+                  h("h2", {}, "Últimos 6 meses"),
+                  h("div", {class: "tabla-wrap"}, h("table", {class: "tabla"},
+                      h("thead", {}, h("tr", {}, ["Mes", cap(et().turno.p), "Asistieron",
+                        "No vinieron", "Cancelaron", "Ausentismo", "Cobrado"]
+                          .map((x) => h("th", {}, x)))),
+                      h("tbody", {}, r.meses.map((m) => h("tr", {},
+                          h("td", {}, nombreMes(m.mes)), h("td", {}, String(m.turnos)),
+                          h("td", {}, String(m.asistio)), h("td", {}, String(m.ausente)),
+                          h("td", {}, String(m.cancelado)), h("td", {}, pctTxt(m.ausentismo)),
+                          h("td", {}, pesos(m.ingresos),
+                              h("div", {class: "barra-fina",
+                                style: `width:${Math.round(m.ingresos / maxIng * 100)}%`}))))))),
+                  h("p", {class: "nota"},
+                      "Ausentismo: los que no vinieron sobre los que tenían que venir " +
+                      "(asistieron + no vinieron). Lo cancelado no se cuenta.")),
+              h("div", {class: "card", style: "margin-top:18px"},
+                  h("h2", {}, `Ocupación por ${et().profesional.s}`),
+                  ...(r.ocupacion.length ? r.ocupacion.map((o) =>
+                    h("div", {class: "mini"},
+                        h("div", {}, o.nombre,
+                            h("small", {}, `${o.horasConTurno} h con ${et().turno.s} de ${o.horasOfrecidas} h de atención`)),
+                        h("b", {}, pctTxt(o.ocupacion)))) :
+                    [h("p", {class: "nota"}, "Todavía no hay profesionales cargados.")]),
+                  h("p", {class: "nota"},
+                      "Se calcula con los horarios semanales de cada profesional; los bloqueos " +
+                      "de agenda no se descuentan.")),
+              h("div", {class: "card", style: "margin-top:18px"},
+                  h("h2", {}, `${cap(et().cliente.p)} que dejaron de venir`),
+                  h("p", {class: "nota"},
+                      `Vinieron alguna vez, no tienen ${et().turno.s} próximo y hace más de ` +
+                      `${r.diasInactivo} días que no vienen.`),
+                  ...(r.inactivos.length ? r.inactivos.map((x) =>
+                    h("div", {class: "mini"},
+                        h("div", {}, x.nombre || `+${x.clienteId}`,
+                            h("small", {}, `Hace ${x.dias} días`)),
+                        h("button", {class: "sec", onclick: () => {
+                          irA("chats", x.clienteId);
+                        }}, "Abrir chat"))) :
+                    [h("p", {class: "nota"}, "Nadie para recontactar por ahora. 🎉")])));
+        } catch (e) {
+          cuerpo.replaceChildren(h("p", {class: "error"}, "No se pudo calcular: " + e.message));
+        }
+      };
+      mes.addEventListener("change", cargar);
+      el.replaceChildren(
+          h("div", {class: "barra"}, h("label", {}, "Mes ", mes)), cuerpo);
+      cargar();
+    };
+
     const vistaGestion = (el) => {
       const hoyMes = new Date();
       const mes = h("input", {type: "month",
@@ -1798,7 +1934,7 @@
                         h("div", {}, p.cliente,
                             h("small", {}, `${p.servicio} · ${p.profesional} · ${pesos(p.precio)}`)),
                         h("button", {class: "sec", onclick: () =>
-                          cobrarTurno({id: p.turnoId, precio: p.precio, servicioNombre: p.servicio,
+                          cobrarTurno({id: p.turnoId, clienteId: p.clienteId, precio: p.precio, servicioNombre: p.servicio,
                             profesionalNombre: p.profesional}, cargar)}, "Cobrar"))) :
                     [h("p", {class: "nota"}, "No hay nada pendiente de cobro en este mes. 🎉")])));
         } catch (e) {
@@ -2085,9 +2221,56 @@
             .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis())[0];
 
         const nombre = h("input", {value: datos.nombre || "", maxlength: 60});
+        const obrasLista = (await getDocs(col("obrasSociales")).catch(() => ({docs: []})))
+            .docs.map((d) => d.data().nombre).filter(Boolean).sort();
+        const campo = (k, max, extra = {}) =>
+          h("input", {value: datos[k] || "", maxlength: max, ...extra});
+        const obra = campo("obraSocial", 60, {list: "lista-obras"});
+        const afiliado = campo("afiliado", 40);
+        const dni = campo("dni", 12, {inputmode: "numeric"});
+        const email = campo("email", 80, {type: "email"});
+        const emNombre = campo("emergenciaNombre", 60);
+        const emTel = campo("emergenciaTel", 25, {inputmode: "tel"});
         const notas = h("textarea", {rows: 3, maxlength: 500,
           placeholder: "Notas internas (no las ve el cliente)"}, datos.notas || "");
         const msg = h("span", {role: "status"});
+        const packs = (await getDocs(query(col("packs"), where("clienteId", "==", tel)))
+            .catch(() => ({docs: []}))).docs.map((d) => ({id: d.id, ...d.data()}))
+            .sort((a, b) => (b.creadoAt?.toMillis?.() || 0) - (a.creadoAt?.toMillis?.() || 0));
+        const debe = turnos.filter((t) => t.estado === "asistio" && t.pagado !== true);
+        const deuda = debe.reduce((a, t) => a + (t.precio || 0), 0);
+        const prepagas = packs.filter((x) => x.activo === true)
+            .reduce((a, x) => a + x.sesiones - (x.usadas || 0), 0);
+        const venderPack = () => {
+          const ses = h("input", {type: "number", min: 1, max: 100, value: 4});
+          const mon = h("input", {type: "number", min: 0, step: 500, value: 0});
+          const med = h("select", {}, ["efectivo", "transferencia", "tarjeta",
+            "obra social", "otro"].map((m) => h("option", {value: m}, cap(m))));
+          const er = h("p", {role: "alert"});
+          const ok = h("button", {}, "Registrar pack");
+          let cerrar = () => {};
+          ok.addEventListener("click", async () => {
+            ok.disabled = true;
+            try {
+              await llamar("venderPack", {clienteId: tel, sesiones: Number(ses.value),
+                monto: Number(mon.value), medio: med.value});
+              cerrar();
+              toast("Pack registrado ✓");
+              const nueva = await fichaCliente(tel, alChat);
+              caja.replaceWith(nueva);
+            } catch (e) {
+              aviso(er, e.message || "No se pudo registrar.");
+              ok.disabled = false;
+            }
+          });
+          cerrar = modal("Vender pack de sesiones",
+              h("label", {}, "Cantidad de sesiones", ses),
+              h("label", {}, "Monto total cobrado ($)", mon),
+              h("label", {}, "Cómo se pagó", med),
+              er,
+              h("div", {class: "pie"},
+                  h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
+        };
         const stat = (n, texto, alerta) => h("div", {class: "stat" + (alerta ? " alerta" : "")},
             h("b", {}, n), h("span", {}, texto));
 
@@ -2112,16 +2295,55 @@
                     h("span", {}, `${prox.servicioNombre} · ${prox.profesionalNombre}`),
                     h("span", {class: `badge est-${prox.estado}`},
                         ETIQUETA[prox.estado] || prox.estado))) : [],
+            h("div", {class: "ficha-sec"},
+                h("h3", {}, "Cobros"),
+                h("div", {class: "stats"},
+                    stat(pesos(deuda), debe.length ?
+                      `Debe (${debe.length} ${debe.length === 1 ? et().turno.s : et().turno.p})` :
+                      "Sin deuda", deuda > 0),
+                    stat(prepagas, "Sesiones prepagas")),
+                packs.length ? h("div", {class: "historial"}, packs.slice(0, 5).map((x) =>
+                  h("div", {class: "hist"},
+                      h("span", {class: "hf"}, x.creadoAt ? fmtFecha(x.creadoAt) : ""),
+                      h("span", {class: "hd"},
+                          `Pack de ${x.sesiones} · ${pesos(x.monto)} · ${x.medio}`),
+                      h("span", {class: "badge"}, `${x.sesiones - (x.usadas || 0)} restan`),
+                      (x.usadas || 0) === 0 ? h("button", {class: "peligro", onclick: async () => {
+                        if (!confirm("¿Anular este pack?")) return;
+                        try {
+                          await llamar("anularPack", {packId: x.id});
+                          caja.replaceWith(await fichaCliente(tel, alChat));
+                        } catch (e) {
+                          alert(e.message);
+                        }
+                      }}, "Anular") : []))) : [],
+                c.exists() ? h("div", {class: "acciones"},
+                    h("button", {class: "sec", onclick: venderPack}, "Vender pack de sesiones")) : []),
             c.exists() ? h("div", {class: "ficha-sec"},
                 h("h3", {}, "Datos"),
                 h("label", {}, "Nombre", nombre),
-                h("label", {}, "Notas", notas),
+                h("div", {class: "dos"},
+                    h("label", {}, "DNI", dni),
+                    h("label", {}, "Email", email)),
+                h("datalist", {id: "lista-obras"},
+                    obrasLista.map((n) => h("option", {value: n}))),
+                h("div", {class: "dos"},
+                    h("label", {}, "Obra social / prepaga", obra),
+                    h("label", {}, "Número de afiliado", afiliado)),
+                h("div", {class: "dos"},
+                    h("label", {}, "Contacto de emergencia", emNombre),
+                    h("label", {}, "Teléfono del contacto", emTel)),
+                h("label", {}, "Notas administrativas (no uses este espacio para datos clínicos)", notas),
                 h("div", {class: "acciones"},
                     h("button", {onclick: async () => {
                       if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
                       try {
                         await updateDoc(c.ref, {
                           nombre: nombre.value.trim(), notas: notas.value.trim(),
+                          obraSocial: obra.value.trim(), afiliado: afiliado.value.trim(),
+                          dni: dni.value.replace(/\D/g, ""), email: email.value.trim(),
+                          emergenciaNombre: emNombre.value.trim(),
+                          emergenciaTel: emTel.value.trim(),
                         });
                         cacheClientes.delete(tel);
                         aviso(msg, "Guardado ✓", true);
@@ -3007,6 +3229,7 @@
         ["chats", "Chats", vistaChats],
         ["clientes", cap(et().cliente.p), vistaClientes],
         ["gestion", "Gestión", vistaGestion],
+        ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];

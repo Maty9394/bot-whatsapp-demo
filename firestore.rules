@@ -44,12 +44,21 @@ service cloud.firestore {
           ]);
       }
 
-      // El personal puede corregir el nombre y anotar notas del cliente.
+      // El personal puede corregir el nombre, cargar los datos administrativos
+      // (obra social, afiliado, contacto) y anotar notas del cliente.
       match /clientes/{id} {
         allow read: if puede(eid);
         allow update: if puede(eid) &&
           request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['nombre', 'notas']);
+            .hasOnly(['nombre', 'notas', 'obraSocial', 'afiliado', 'dni',
+              'email', 'emergenciaNombre', 'emergenciaTel']) &&
+          request.resource.data.get('notas', '').size() <= 500 &&
+          request.resource.data.get('obraSocial', '').size() <= 60 &&
+          request.resource.data.get('afiliado', '').size() <= 40 &&
+          request.resource.data.get('dni', '').size() <= 12 &&
+          request.resource.data.get('email', '').size() <= 80 &&
+          request.resource.data.get('emergenciaNombre', '').size() <= 60 &&
+          request.resource.data.get('emergenciaTel', '').size() <= 25;
       }
 
       // Bandeja de chats: se lee todo; solo se puede marcar como leida y
@@ -73,6 +82,12 @@ service cloud.firestore {
       // Turnos fijos semanales: se leen desde el panel; solo el servidor
       // los crea y los termina.
       match /series/{id} {
+        allow read: if puede(eid);
+      }
+
+      // Packs de sesiones prepagas: se leen desde el panel; solo el servidor
+      // los crea y los descuenta.
+      match /packs/{id} {
         allow read: if puede(eid);
       }
 
