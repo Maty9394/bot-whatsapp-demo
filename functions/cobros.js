@@ -1,6 +1,6 @@
 const {FieldValue, Timestamp} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
-const {acceso, fallo} = require("./acceso");
+const {acceso, fallo, exigir, rolDe} = require("./acceso");
 
 // Cobros por sesion y liquidacion a los profesionales. El cobro se anota
 // sobre el turno (pagado, pagoMonto, pagoMedio); la liquidacion de cada
@@ -23,7 +23,8 @@ const cargarTurno = async (db, eid, id) => {
 
 // Anota (o deshace) el cobro de un turno.
 const registrarPago = async (db, uid, d) => {
-  const {eid} = await acceso(db, uid, d);
+  const {eid, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin", "recepcion");
   const t = await cargarTurno(db, eid, String(d.turnoId || "-"));
   if (!t) throw fallo("not-found", "No encontramos ese turno.");
   const ref = db.doc(`empresas/${eid}/turnos/${t.id}`);
@@ -94,7 +95,8 @@ const registrarPago = async (db, uid, d) => {
 // Vende un pack de sesiones prepagas a un paciente. El dinero entra al
 // venderlo; al usar cada sesion se anota el valor proporcional en el turno.
 const venderPack = async (db, uid, d) => {
-  const {eid} = await acceso(db, uid, d);
+  const {eid, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin", "recepcion");
   const tel = String(d.clienteId || "");
   const cli = await db.doc(`empresas/${eid}/clientes/${tel}`).get();
   if (!cli.exists) throw fallo("not-found", "No encontramos al paciente.");
@@ -122,7 +124,8 @@ const venderPack = async (db, uid, d) => {
 
 // Anula un pack que todavia no se uso (por una carga equivocada).
 const anularPack = async (db, uid, d) => {
-  const {eid} = await acceso(db, uid, d);
+  const {eid, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin", "recepcion");
   const ref = db.doc(`empresas/${eid}/packs/${String(d.packId || "-")}`);
   const p = await ref.get();
   if (!p.exists) throw fallo("not-found", "No encontramos ese pack.");
@@ -201,7 +204,7 @@ const calcular = (turnos, profesionales) => {
 
 // Resumen del mes para la solapa Gestion del panel. `mes` es "AAAA-MM".
 const resumenGestion = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
   const mes = String(d.mes || "");
   if (!MES.test(mes)) throw fallo("invalid-argument", "El mes no es válido.");
   const ini = DateTime.fromISO(`${mes}-01`, {zone: emp.zonaHoraria});
@@ -213,8 +216,13 @@ const resumenGestion = async (db, uid, d) => {
         .where("inicio", "<", Timestamp.fromMillis(fin.toMillis())).get(),
     db.collection(`empresas/${eid}/profesionales`).get(),
   ]);
-  const turnos = ts.docs.map((x) => ({id: x.id, ...x.data()}));
-  const profesionales = ps.docs.map((x) => ({id: x.id, ...x.data()}));
+  let turnos = ts.docs.map((x) => ({id: x.id, ...x.data()}));
+  let profesionales = ps.docs.map((x) => ({id: x.id, ...x.data()}));
+  // Un profesional ve solo su propia liquidacion.
+  if (rolDe(yo) === "profesional") {
+    turnos = turnos.filter((t) => t.profesionalId === yo.profesionalId);
+    profesionales = profesionales.filter((p) => p.id === yo.profesionalId);
+  }
   const r = calcular(turnos, profesionales);
 
   // Sesiones hechas que todavia no se cobraron, para cobrarlas desde ahi.

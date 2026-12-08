@@ -11,6 +11,9 @@ const fallo = (http, message) =>
 const enviarComoAgente = async (db, uid, datos) => {
   const yo = (await db.doc(`usuarios/${uid}`).get()).data();
   if (!yo) throw fallo("permission-denied", "No tenés permiso.");
+  if (yo.rol === "profesional") {
+    throw fallo("permission-denied", "Tu rol no permite esta acción.");
+  }
   const eid = yo.rol === "superadmin" ? String(datos.empresaId || "") :
     yo.empresaId;
   const tel = String(datos.telefono || "");

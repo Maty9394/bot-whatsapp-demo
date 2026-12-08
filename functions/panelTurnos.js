@@ -2,7 +2,9 @@ const {FieldValue} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
 const turnos = require("./turnos");
 const espera = require("./espera");
-const {acceso, fallo, normalizarTelefono, phoneIdDe} = require("./acceso");
+const {
+  acceso, fallo, normalizarTelefono, phoneIdDe, propio,
+} = require("./acceso");
 const {avisarCambio, cuando} = require("./avisos");
 const {etiquetasDe} = require("./rubros");
 
@@ -50,7 +52,8 @@ const avisar = async (db, eid, emp, tel, detalle, quiere) =>
 
 // El personal agenda un turno a mano (por ejemplo si el cliente llamo).
 const crearTurno = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
+  propio(yo, String(d.profesionalId || "-"));
   validarSlot(d);
   const tel = normalizarTelefono(d.telefono);
   if (!tel) throw fallo("invalid-argument", "El teléfono no es válido.");
@@ -102,9 +105,11 @@ const turnoActivo = async (db, eid, id) => {
 };
 
 const reprogramarTurno = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
   validarSlot(d);
   const t = await turnoActivo(db, eid, d.turnoId);
+  propio(yo, t.profesionalId);
+  propio(yo, String(d.profesionalId || t.profesionalId));
   const [prof, servicio] = await Promise.all([
     cargar(db, eid, "profesionales",
         String(d.profesionalId || t.profesionalId)),
@@ -131,8 +136,9 @@ const reprogramarTurno = async (db, uid, d) => {
 };
 
 const cancelarTurno = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
   const t = await turnoActivo(db, eid, d.turnoId);
+  propio(yo, t.profesionalId);
   await db.doc(`empresas/${eid}/turnos/${t.id}`).update({
     estado: "cancelado",
     canceladoAt: FieldValue.serverTimestamp(),

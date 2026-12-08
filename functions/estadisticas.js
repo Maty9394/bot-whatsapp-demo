@@ -1,6 +1,6 @@
 const {Timestamp} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
-const {acceso, fallo} = require("./acceso");
+const {acceso, fallo, exigir} = require("./acceso");
 
 // Estadisticas del consultorio para la solapa Estadisticas del panel.
 //  - meses: ultimos 6 meses con turnos, asistencias, ausencias, cancelaciones,
@@ -94,7 +94,8 @@ const calcular = ({turnos, profesionales, mes, zona, ahora}) => {
 };
 
 const estadisticas = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin");
   const mes = String(d.mes || "");
   if (!MES.test(mes)) throw fallo("invalid-argument", "El mes no es válido.");
   const zona = emp.zonaHoraria;

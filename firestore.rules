@@ -21,6 +21,28 @@ service cloud.firestore {
       return esSuper() || esStaff(eid);
     }
 
+    // Roles del personal (sin rol guardado = admin, como los usuarios
+    // creados antes de que existieran los roles).
+    //  - admin: todo.
+    //  - recepcion: agenda, chats, clientes y cobros.
+    //  - profesional: solo sus turnos y sus pacientes.
+    function rol() {
+      return perfil().get('rol', 'admin');
+    }
+
+    function esAdmin(eid) {
+      return esSuper() || (esStaff(eid) && rol() == 'admin');
+    }
+
+    function esOperativo(eid) {
+      return esSuper() || (esStaff(eid) && rol() in ['admin', 'recepcion']);
+    }
+
+    function esSuyo(eid, profesionalId) {
+      return esStaff(eid) && rol() == 'profesional' &&
+        perfil().get('profesionalId', '') == profesionalId;
+    }
+
     match /usuarios/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
     }
@@ -36,8 +58,10 @@ service cloud.firestore {
       allow update, delete: if esSuper();
 
       match /turnos/{id} {
-        allow read: if puede(eid);
-        allow update: if puede(eid) &&
+        allow read: if esOperativo(eid) ||
+          esSuyo(eid, resource.data.profesionalId);
+        allow update: if (esOperativo(eid) ||
+          esSuyo(eid, resource.data.profesionalId)) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'estado', 'confirmadoAt', 'canceladoAt', 'canceladoPor',
             'atendidoAt'
@@ -46,9 +70,12 @@ service cloud.firestore {
 
       // El personal puede corregir el nombre, cargar los datos administrativos
       // (obra social, afiliado, contacto) y anotar notas del cliente.
+      // Un profesional puede abrir la ficha de un paciente (por su telefono)
+      // pero no listar todos.
       match /clientes/{id} {
-        allow read: if puede(eid);
-        allow update: if puede(eid) &&
+        allow get: if puede(eid);
+        allow list: if esOperativo(eid);
+        allow update: if esOperativo(eid) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['nombre', 'notas', 'obraSocial', 'afiliado', 'dni',
               'email', 'emergenciaNombre', 'emergenciaTel']) &&
@@ -64,59 +91,64 @@ service cloud.firestore {
       // Bandeja de chats: se lee todo; solo se puede marcar como leida y
       // pasar el chat a una persona o devolverlo al bot.
       match /conversaciones/{id} {
-        allow read: if puede(eid);
-        allow update: if puede(eid) &&
+        allow read: if esOperativo(eid);
+        allow update: if esOperativo(eid) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['derivada', 'noLeidos']);
 
         match /mensajes/{mid} {
-          allow read: if puede(eid);
+          allow read: if esOperativo(eid);
         }
       }
 
       match /profesionales/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esAdmin(eid);
       }
 
       // Bloqueos de agenda, respuestas rapidas del chat y lista de espera.
       // Turnos fijos semanales: se leen desde el panel; solo el servidor
       // los crea y los termina.
       match /series/{id} {
-        allow read: if puede(eid);
+        allow read: if esOperativo(eid) ||
+          esSuyo(eid, resource.data.profesionalId);
       }
 
       // Packs de sesiones prepagas: se leen desde el panel; solo el servidor
       // los crea y los descuenta.
       match /packs/{id} {
-        allow read: if puede(eid);
+        allow read: if esOperativo(eid);
       }
 
       match /bloqueos/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esOperativo(eid);
       }
 
       match /respuestas/{id} {
-        allow read, write: if puede(eid);
+        allow read, write: if esOperativo(eid);
       }
 
       // Asistente con IA: la empresa edita sus preguntas frecuentes y el
       // tono; el uso y el tope los ve y los cambia solo el superadmin.
       match /conocimiento/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esAdmin(eid);
       }
 
       match /ajustes/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esAdmin(eid);
       }
 
       // Consultas que el asistente no supo responder (solo el texto).
       match /iaPendientes/{id} {
-        allow read, delete: if puede(eid);
+        allow read, delete: if esOperativo(eid);
       }
 
       // Avisos de recontacto enviados (los escribe el servidor).
       match /recontactos/{id} {
-        allow read: if puede(eid);
+        allow read: if esOperativo(eid);
       }
 
       match /iaUso/{mes} {
@@ -124,15 +156,17 @@ service cloud.firestore {
       }
 
       match /espera/{id} {
-        allow read, delete: if puede(eid);
+        allow read, delete: if esOperativo(eid);
       }
 
       match /servicios/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esAdmin(eid);
       }
 
       match /obrasSociales/{id} {
-        allow read, write: if puede(eid);
+        allow read: if puede(eid);
+        allow write: if esAdmin(eid);
       }
     }
 

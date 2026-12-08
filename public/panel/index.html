@@ -100,6 +100,9 @@
 
     /* Agenda: una linea de tiempo por dia */
     .recibo { white-space: pre-wrap; background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; padding: 12px; font: 14px/1.5 "Inter", sans-serif; margin: 0 0 12px; }
+    .fila-equipo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+    .fila-equipo > div { flex: 1 1 200px; }
+    .fila-equipo select { width: auto; }
     .barra-fina { height: 4px; border-radius: 2px; background: var(--marca); margin-top: 4px; opacity: .55; }
     a.boton { display: inline-flex; align-items: center; background: var(--marca); color: #fff; border-radius: 10px; padding: 0 16px; min-height: 40px; text-decoration: none; font-weight: 600; }
     .opciones-sim { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 4px; }
@@ -557,6 +560,10 @@
     let eid = null;
     let emp = null;
     let esSuper = false;
+    // Rol de quien entró: admin, recepcion o profesional (solo lo suyo).
+    let rol = "admin";
+    let miProf = "";
+    const soloMios = () => (rol === "profesional" ? [where("profesionalId", "==", miProf)] : []);
     let unsub = null;
     let irA = () => {}; // navega a una solapa del panel de la empresa
     const cacheClientes = new Map();
@@ -621,6 +628,7 @@
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
       gestion: "M4 20V10M10 20V4M16 20v-7M22 20H2",
       estadisticas: "M3 3v18h18M7 15l4-4 3 3 5-6",
+      equipo: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
       probar: "M6 4l14 8-14 8z",
     };
     const icono = (id) => {
@@ -1095,7 +1103,8 @@
       const servicios = ss.docs.map((d) => ({id: d.id, ...d.data()}))
           .filter((s) => s.activo !== false);
       const profes = ps.docs.map((d) => ({id: d.id, ...d.data()}))
-          .filter((p) => p.activo !== false);
+          .filter((p) => p.activo !== false &&
+            (rol !== "profesional" || p.id === miProf));
 
       const tel = h("input", {type: "tel", value: telefono, inputmode: "tel",
         placeholder: "Ej: 2236123456"});
@@ -1383,7 +1392,7 @@
             ["reservado", "confirmado"].includes(t.estado) ?
               h("button", {class: "sec",
                 onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : [],
-            ["reservado", "confirmado", "asistio"].includes(t.estado) ?
+            rol !== "profesional" && ["reservado", "confirmado", "asistio"].includes(t.estado) ?
               (t.pagado ?
                 [h("button", {class: "sec", title: "Deshacer el cobro",
                   onclick: () => deshacerCobro(t)}, `Cobrado ${pesos(t.pagoMonto)} ✓`),
@@ -1396,7 +1405,7 @@
       const lista = h("div", {class: "agenda"});
       let cerrar = () => {};
       const pintar = async () => {
-        const snap = await getDocs(query(col("series"), where("activa", "==", true)));
+        const snap = await getDocs(query(col("series"), ...soloMios(), where("activa", "==", true)));
         const items = snap.docs.map((d) => ({id: d.id, ...d.data()}));
         const nombres = await Promise.all(items.map((x) => nombreDe(x.clienteId)));
         lista.replaceChildren(...(items.length ? items.map((x, i) =>
@@ -1445,7 +1454,7 @@
         const ini = new Date(`${fecha.value}T00:00:00`);
         const fin = new Date(ini);
         fin.setDate(fin.getDate() + 1);
-        const q = query(col("turnos"),
+        const q = query(col("turnos"), ...soloMios(),
             where("inicio", ">=", Timestamp.fromDate(ini)),
             where("inicio", "<", Timestamp.fromDate(fin)));
         unsub = onSnapshot(q, async (snap) => {
@@ -1802,6 +1811,108 @@
     };
 
     /* ---------- Gestión: cobros y liquidación ---------- */
+    const ROLES_TXT = {
+      admin: "Administrador", recepcion: "Recepción", profesional: "Profesional",
+    };
+    const vistaEquipo = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      let profes = [];
+      try {
+        profes = (await getDocs(col("profesionales"))).docs
+            .map((d) => ({id: d.id, ...d.data()}));
+      } catch (e) { /* sin profesionales */ }
+      const lista = h("div", {});
+      const msg = h("p", {role: "status"});
+      const nombreProf = (id) => profes.find((p) => p.id === id)?.nombre || "";
+
+      const cargar = async () => {
+        try {
+          const r = await llamar("listarEquipo", {});
+          lista.replaceChildren(...r.equipo.map((m) => {
+            const rolSel = h("select", {}, Object.entries(ROLES_TXT).map(([k, t]) =>
+              h("option", {value: k, selected: k === m.rol}, t)));
+            const profSel = h("select", {}, profes.map((p) =>
+              h("option", {value: p.id, selected: p.id === m.profesionalId}, p.nombre)));
+            profSel.hidden = m.rol !== "profesional" && rolSel.value !== "profesional";
+            rolSel.addEventListener("change", () => {
+              profSel.hidden = rolSel.value !== "profesional";
+            });
+            return h("div", {class: "card fila-equipo"},
+                h("div", {}, h("strong", {}, m.nombre || m.email),
+                    h("small", {style: "display:block;color:var(--tenue)"},
+                        m.nombre ? m.email : "",
+                        m.rol === "profesional" && nombreProf(m.profesionalId) ?
+                          ` · ${nombreProf(m.profesionalId)}` : "")),
+                rolSel, profSel,
+                h("button", {class: "sec", onclick: async () => {
+                  try {
+                    await llamar("cambiarMiembro", {uid: m.uid, rol: rolSel.value,
+                      profesionalId: rolSel.value === "profesional" ? profSel.value : ""});
+                    toast("Cambio guardado ✓");
+                    cargar();
+                  } catch (e) {
+                    aviso(msg, e.message || "No se pudo guardar.");
+                  }
+                }}, "Guardar"),
+                h("button", {class: "peligro", onclick: async () => {
+                  if (!confirm(`¿Quitar el acceso de ${m.nombre || m.email}?`)) return;
+                  try {
+                    await llamar("quitarMiembro", {uid: m.uid});
+                    toast("Acceso quitado.");
+                    cargar();
+                  } catch (e) {
+                    aviso(msg, e.message || "No se pudo quitar.");
+                  }
+                }}, "Quitar"));
+          }));
+        } catch (e) {
+          lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+        }
+      };
+
+      const nombre = h("input", {maxlength: 60, autocomplete: "off"});
+      const email = h("input", {type: "email", autocomplete: "off"});
+      const pass = h("input", {type: "text", autocomplete: "new-password",
+        placeholder: "Mínimo 8 caracteres"});
+      const rolN = h("select", {}, Object.entries(ROLES_TXT).map(([k, t]) =>
+        h("option", {value: k, selected: k === "recepcion"}, t)));
+      const profN = h("select", {}, profes.map((p) => h("option", {value: p.id}, p.nombre)));
+      const cajaProf = h("label", {hidden: true}, `Es ${et().profesional.s}`, profN);
+      rolN.addEventListener("change", () => {
+        cajaProf.hidden = rolN.value !== "profesional";
+      });
+      const err = h("p", {role: "alert"});
+      const agregar = h("button", {}, "Agregar al equipo");
+      agregar.addEventListener("click", async () => {
+        agregar.disabled = true;
+        try {
+          await llamar("crearMiembro", {nombre: nombre.value, email: email.value,
+            password: pass.value, rol: rolN.value,
+            profesionalId: rolN.value === "profesional" ? profN.value : ""});
+          nombre.value = email.value = pass.value = "";
+          aviso(err, "Listo. Pasale el email y la contraseña para que ingrese.", true);
+          cargar();
+        } catch (e) {
+          aviso(err, e.message || "No se pudo agregar.");
+        }
+        agregar.disabled = false;
+      });
+
+      el.replaceChildren(
+          h("p", {class: "nota"},
+              "Administrador: todo. Recepción: agenda, chats, " + et().cliente.p +
+              " y cobros. " + cap(et().profesional.s) + ": solo su agenda y sus " +
+              et().cliente.p + "."),
+          lista, msg,
+          h("div", {class: "card", style: "margin-top:18px"},
+              h("h2", {}, "Agregar a alguien"),
+              h("label", {}, "Nombre (opcional)", nombre),
+              h("label", {}, "Email", email),
+              h("label", {}, "Contraseña inicial", pass),
+              h("label", {}, "Rol", rolN), cajaProf, err, agregar));
+      cargar();
+    };
+
     const vistaEstadisticas = (el) => {
       const hoy = new Date();
       const mes = h("input", {type: "month",
@@ -1933,7 +2044,7 @@
                             {day: "2-digit", month: "2-digit"})),
                         h("div", {}, p.cliente,
                             h("small", {}, `${p.servicio} · ${p.profesional} · ${pesos(p.precio)}`)),
-                        h("button", {class: "sec", onclick: () =>
+                        rol === "profesional" ? [] : h("button", {class: "sec", onclick: () =>
                           cobrarTurno({id: p.turnoId, clienteId: p.clienteId, precio: p.precio, servicioNombre: p.servicio,
                             profesionalNombre: p.profesional}, cargar)}, "Cobrar"))) :
                     [h("p", {class: "nota"}, "No hay nada pendiente de cobro en este mes. 🎉")])));
@@ -2205,7 +2316,7 @@
       try {
         const [c, ts] = await Promise.all([
           getDoc(doc(db, `empresas/${eid}/clientes/${tel}`)),
-          getDocs(query(col("turnos"), where("clienteId", "==", tel))),
+          getDocs(query(col("turnos"), ...soloMios(), where("clienteId", "==", tel))),
         ]);
         const datos = c.exists() ? c.data() : {};
         const turnos = ts.docs.map((d) => ({id: d.id, ...d.data()}))
@@ -2512,6 +2623,7 @@
 
     const encenderAvisos = (nav) => {
       apagarAvisos();
+      if (rol === "profesional") return;
       let previo = null;
       unsubAvisos = onSnapshot(
           query(col("conversaciones"), where("noLeidos", ">", 0)),
@@ -2543,7 +2655,8 @@
     const vistaInicio = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
       const [ss, es] = await Promise.all([
-        getDocs(col("servicios")), getDocs(col("espera")),
+        getDocs(col("servicios")),
+        rol === "profesional" ? {docs: []} : getDocs(col("espera")),
       ]);
       const precios = new Map(ss.docs.map((d) => [d.id, d.data().precio || 0]));
       const servNombre = new Map(ss.docs.map((d) => [d.id, d.data().nombre]));
@@ -2563,8 +2676,9 @@
         try {
           const ini = Timestamp.fromDate(mesIni);
           const [rs, cs] = await Promise.all([
-            getDocs(query(col("recontactos"), where("at", ">=", ini))),
-            getDocs(query(col("turnos"), where("creadoAt", ">=", ini))),
+            rol === "profesional" ? {docs: []} :
+              getDocs(query(col("recontactos"), where("at", ">=", ini))),
+            getDocs(query(col("turnos"), ...soloMios(), where("creadoAt", ">=", ini))),
           ]);
           avisos = rs.docs.map((x) => x.data());
           creados = cs.docs.map((x) => x.data());
@@ -2674,7 +2788,7 @@
       };
 
       alContarChats = pintarChats;
-      unsub = onSnapshot(query(col("turnos"),
+      unsub = onSnapshot(query(col("turnos"), ...soloMios(),
           where("inicio", ">=", Timestamp.fromDate(mesIni)),
           where("inicio", "<", Timestamp.fromDate(mesFin))), (snap) => {
         mes = snap.docs.map((d) => ({id: d.id, ...d.data()}));
@@ -3065,7 +3179,7 @@
         ini.setDate(ini.getDate() - 1);
         const fin = new Date(ds[ds.length - 1]);
         fin.setDate(fin.getDate() + 2);
-        unsubCal = onSnapshot(query(col("turnos"),
+        unsubCal = onSnapshot(query(col("turnos"), ...soloMios(),
             where("inicio", ">=", Timestamp.fromDate(ini)),
             where("inicio", "<", Timestamp.fromDate(fin))), (snap) => {
           turnos = snap.docs.map((d) => ({id: d.id, ...d.data()}));
@@ -3155,9 +3269,16 @@
     const vistaClientes = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
       try {
-        const [ts, cs] = await Promise.all([
-          getDocs(col("turnos")), getDocs(col("clientes")),
-        ]);
+        let ts, cs;
+        if (rol === "profesional") {
+          ts = await getDocs(query(col("turnos"), ...soloMios()));
+          const tels = [...new Set(ts.docs.map((d) => d.data().clienteId))].slice(0, 300);
+          const fichas = await Promise.all(tels.map((t) =>
+            getDoc(doc(db, `empresas/${eid}/clientes/${t}`)).catch(() => null)));
+          cs = {docs: fichas.filter((f) => f && f.exists())};
+        } else {
+          [ts, cs] = await Promise.all([getDocs(col("turnos")), getDocs(col("clientes"))]);
+        }
         const todos = analizar(
             ts.docs.map((d) => ({id: d.id, ...d.data()})),
             cs.docs.map((d) => ({id: d.id, ...d.data()})));
@@ -3232,10 +3353,19 @@
         ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
+        ["equipo", "Equipo", vistaEquipo],
       ];
+      // Qué ve cada rol.
+      const VISIBLES = {
+        admin: null,
+        recepcion: ["inicio", "agenda", "calendario", "chats", "clientes"],
+        profesional: ["inicio", "agenda", "calendario", "clientes", "gestion"],
+      };
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
       if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
       secciones.push(["probar", "Probar bot", vistaProbar]);
+      const ver = VISIBLES[rol];
+      if (ver) secciones.splice(0, secciones.length, ...secciones.filter((x) => ver.includes(x[0])));
 
       const contenido = h("div", {class: "cuerpo"});
       const titulo = h("h1", {});
@@ -3249,6 +3379,7 @@
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
+        if (!sec) return; // sección que este rol no tiene
         titulo.textContent = id === "inicio" ? emp.nombre : sec[1];
         sec[2](contenido, arg);
       };
@@ -3310,11 +3441,17 @@
       apagarAvisos();
       salirDelPanel();
       esSuper = false;
+      rol = "admin";
+      miProf = "";
       if (!user) return vistaLogin();
       try {
         const u = await getDoc(doc(db, "usuarios", user.uid));
         if (!u.exists()) throw new Error("sin usuario");
         const d = u.data();
+        if (d.rol === "recepcion" || d.rol === "profesional") {
+          rol = d.rol;
+          miProf = d.profesionalId || "";
+        }
         if (d.rol === "superadmin") {
           // Como en Nexum: entra directo al panel; "Super admin" queda en la barra lateral.
           esSuper = true;
