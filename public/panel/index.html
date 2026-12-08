@@ -313,7 +313,9 @@
     }
     .cal-turno:hover { filter: brightness(.97); background: var(--ambar-suave); border-color: #ecd49a; border-left-color: var(--ambar); }
     .cal-l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cal-prof { font-weight: 600; }
+    .cal-ini { display: inline-block; font-style: normal; font-size: .65rem; font-weight: 700; color: #fff;
+      padding: 1px 4px; border-radius: 4px; margin-right: 3px; vertical-align: 1px; letter-spacing: .02em; }
+    .cal-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--tenue); margin: 6px 0; }
     .cal-turno small { display: block; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cal-turno.confirmado { background: var(--marca-suave); color: #0b4a37; border-color: #bfe0d3; border-left-color: var(--marca); }
     .cal-turno.asistio { background: #e6eefb; color: #1b3f78; border-color: #c4d5f1; border-left-color: var(--azul); }
@@ -3092,6 +3094,22 @@
       const bloqueos = bq.docs.map((d) => d.data());
       const selProf = h("select", {}, h("option", {value: ""}, "Todos"),
           profs.docs.map((d) => h("option", {value: d.id}, d.data().nombre)));
+      // Cada profesional tiene un color e iniciales; se usan en los turnos
+      // cuando se ven todos, y la leyenda los explica.
+      const PALETA = ["#2d6a4f", "#1e3a4c", "#b45309", "#7c3aed", "#be185d",
+        "#0369a1", "#4d7c0f", "#a16207"];
+      const iniciales = (n) => (String(n || "").replace(/^(dr|dra|lic|prof)\.?\s+/i, "")
+          .split(/\s+/).filter(Boolean).slice(0, 2)
+          .map((w) => w[0].toUpperCase()).join("")) || "?";
+      const distintivo = {};
+      profs.docs.forEach((d, i) => {
+        distintivo[d.id] = {color: PALETA[i % PALETA.length],
+          ini: iniciales(d.data().nombre), nombre: d.data().nombre};
+      });
+      const leyenda = h("div", {class: "cal-leyenda"},
+          profs.docs.map((d) => h("span", {},
+              h("i", {class: "cal-ini", style: `background:${distintivo[d.id].color}`},
+                  distintivo[d.id].ini), ` ${distintivo[d.id].nombre}`)));
       const chkCanc = h("input", {type: "checkbox"});
       const titulo = h("strong", {class: "cal-titulo"});
       const grilla = h("div", {class: "cal-grilla"});
@@ -3109,6 +3127,7 @@
       };
 
       const pintar = async () => {
+        leyenda.style.display = !prof && profs.size > 1 ? "" : "none";
         const ds = dias();
         const claves = ds.map(iso);
         const visibles = turnos.filter((t) =>
@@ -3171,11 +3190,13 @@
                       `${f.t.servicioNombre} · ${f.t.profesionalNombre}`,
                     onclick: () => abrirDetalle(f.t, f.nombre),
                   }, h("div", {class: "cal-l1"}, h("b", {}, hora(f.t.inicio)),
-                  ` ${nombreOTel(f.nombre, f.t.clienteId)}`,
-                  // Con todos a la vista, el profesional va en la primera línea
-                  // para que se vea también en turnos cortos (30 min).
-                  prof === "" && f.t.profesionalNombre ?
-                    h("span", {class: "cal-prof"}, ` · ${f.t.profesionalNombre}`) : []),
+                  // Con todos a la vista, un distintivo con las iniciales y el color
+                  // del profesional entra aunque el turno sea corto o esté de a dos.
+                  prof === "" && distintivo[f.t.profesionalId] ?
+                    h("i", {class: "cal-ini", title: f.t.profesionalNombre,
+                      style: `background:${distintivo[f.t.profesionalId].color}`},
+                    distintivo[f.t.profesionalId].ini) : [],
+                  ` ${nombreOTel(f.nombre, f.t.clienteId)}`),
                   h("small", {}, f.t.servicioNombre)))));
         });
         grilla.replaceChildren(
@@ -3259,6 +3280,7 @@
               h("label", {class: "chk"}, chkCanc, "Ver cancelados"),
               h("button", {onclick: () => formTurno({alListo: toast})},
                   `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
+          leyenda,
           h("div", {class: "cal-marco"}, grilla), detalle);
       cargar();
     };
