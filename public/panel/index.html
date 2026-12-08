@@ -100,6 +100,8 @@
 
     /* Agenda: una linea de tiempo por dia */
     .recibo { white-space: pre-wrap; background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; padding: 12px; font: 14px/1.5 "Inter", sans-serif; margin: 0 0 12px; }
+    .prof-bloque { margin-bottom: 14px; }
+    .acceso-prof { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; padding: 10px 14px; margin-top: -6px; background: var(--fondo); border: 1px solid var(--linea); border-top: 0; border-radius: 0 0 12px 12px; font-size: .9rem; }
     .fila-equipo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
     .fila-equipo > div { flex: 1 1 200px; }
     .fila-equipo select { width: auto; }
@@ -1711,40 +1713,6 @@
           msg);
     };
 
-    const vistaProfesionales = async (el) => {
-      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
-      const recargar = () => vistaProfesionales(el);
-      try {
-        const [ps, ss] = await Promise.all([
-          getDocs(col("profesionales")), getDocs(col("servicios")),
-        ]);
-        const msg = h("p", {role: "status"});
-        const seccionBloq = h("div", {style: "margin-top:26px"});
-        seccionBloqueos(ps.docs, seccionBloq);
-        el.replaceChildren(
-            h("h2", {}, `${cap(et().profesional.p)} y horarios`),
-            ...ps.docs.map((d) => tarjetaProfesional(d, ss.docs)),
-            h("button", {class: "sec", onclick: async () => {
-              try {
-                await addDoc(col("profesionales"), {
-                  nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
-                  serviciosIds: [], horarios: [], activo: true,
-                });
-                recargar();
-              } catch (e) {
-                aviso(msg, "No se pudo agregar: " + e.message);
-              }
-            }}, `Agregar ${et().profesional.s}`),
-            msg,
-            seccionBloq,
-            h("p", {class: "nota"},
-                "Los cambios se aplican al instante en el bot. Sin " +
-                `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}.`));
-      } catch (e) {
-        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
-      }
-    };
-
     /* ---------- Probar el bot sin WhatsApp ---------- */
     const vistaProbar = (el) => {
       const msgs = h("div", {class: "msgs prueba-msgs", tabindex: 0, style: "height:440px"});
@@ -1836,103 +1804,153 @@
     const ROLES_TXT = {
       admin: "Administrador", recepcion: "Recepción", profesional: "Profesional",
     };
+    // Equipo: los profesionales (con sus horarios y su acceso al sistema) y,
+    // aparte, quienes administran o atienden la recepción.
     const vistaEquipo = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
-      let profes = [];
+      const recargar = () => vistaEquipo(el);
       try {
-        profes = (await getDocs(col("profesionales"))).docs
-            .map((d) => ({id: d.id, ...d.data()}));
-      } catch (e) { /* sin profesionales */ }
-      const lista = h("div", {});
-      const msg = h("p", {role: "status"});
-      const nombreProf = (id) => profes.find((p) => p.id === id)?.nombre || "";
+        const [ps, ss, eq] = await Promise.all([
+          getDocs(col("profesionales")), getDocs(col("servicios")),
+          llamar("listarEquipo", {}),
+        ]);
+        const msg = h("p", {role: "status"});
+        const profIds = new Set(ps.docs.map((d) => d.id));
+        const deProf = new Map(eq.equipo.filter((m) => m.rol === "profesional" &&
+          profIds.has(m.profesionalId)).map((m) => [m.profesionalId, m]));
+        const otros = eq.equipo.filter((m) => !(m.rol === "profesional" &&
+          profIds.has(m.profesionalId)));
 
-      const cargar = async () => {
-        try {
-          const r = await llamar("listarEquipo", {});
-          lista.replaceChildren(...r.equipo.map((m) => {
-            const rolSel = h("select", {}, Object.entries(ROLES_TXT).map(([k, t]) =>
-              h("option", {value: k, selected: k === m.rol}, t)));
-            const profSel = h("select", {}, profes.map((p) =>
-              h("option", {value: p.id, selected: p.id === m.profesionalId}, p.nombre)));
-            profSel.hidden = m.rol !== "profesional" && rolSel.value !== "profesional";
-            rolSel.addEventListener("change", () => {
-              profSel.hidden = rolSel.value !== "profesional";
-            });
-            return h("div", {class: "card fila-equipo"},
-                h("div", {}, h("strong", {}, m.nombre || m.email),
-                    h("small", {style: "display:block;color:var(--tenue)"},
-                        m.nombre ? m.email : "",
-                        m.rol === "profesional" && nombreProf(m.profesionalId) ?
-                          ` · ${nombreProf(m.profesionalId)}` : "")),
-                rolSel, profSel,
-                h("button", {class: "sec", onclick: async () => {
-                  try {
-                    await llamar("cambiarMiembro", {uid: m.uid, rol: rolSel.value,
-                      profesionalId: rolSel.value === "profesional" ? profSel.value : ""});
-                    toast("Cambio guardado ✓");
-                    cargar();
-                  } catch (e) {
-                    aviso(msg, e.message || "No se pudo guardar.");
-                  }
-                }}, "Guardar"),
-                h("button", {class: "peligro", onclick: async () => {
-                  if (!confirm(`¿Quitar el acceso de ${m.nombre || m.email}?`)) return;
-                  try {
-                    await llamar("quitarMiembro", {uid: m.uid});
-                    toast("Acceso quitado.");
-                    cargar();
-                  } catch (e) {
-                    aviso(msg, e.message || "No se pudo quitar.");
-                  }
-                }}, "Quitar"));
-          }));
-        } catch (e) {
-          lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
-        }
-      };
-
-      const nombre = h("input", {maxlength: 60, autocomplete: "off"});
-      const email = h("input", {type: "email", autocomplete: "off"});
-      const pass = h("input", {type: "text", autocomplete: "new-password",
-        placeholder: "Mínimo 8 caracteres"});
-      const rolN = h("select", {}, Object.entries(ROLES_TXT).map(([k, t]) =>
-        h("option", {value: k, selected: k === "recepcion"}, t)));
-      const profN = h("select", {}, profes.map((p) => h("option", {value: p.id}, p.nombre)));
-      const cajaProf = h("label", {hidden: true}, `Es ${et().profesional.s}`, profN);
-      rolN.addEventListener("change", () => {
-        cajaProf.hidden = rolN.value !== "profesional";
-      });
-      const err = h("p", {role: "alert"});
-      const agregar = h("button", {}, "Agregar al equipo");
-      agregar.addEventListener("click", async () => {
-        agregar.disabled = true;
-        try {
-          await llamar("crearMiembro", {nombre: nombre.value, email: email.value,
-            password: pass.value, rol: rolN.value,
-            profesionalId: rolN.value === "profesional" ? profN.value : ""});
-          nombre.value = email.value = pass.value = "";
-          aviso(err, "Listo. Pasale el email y la contraseña para que ingrese.", true);
-          cargar();
-        } catch (e) {
-          aviso(err, e.message || "No se pudo agregar.");
-        }
-        agregar.disabled = false;
-      });
-
-      el.replaceChildren(
-          h("p", {class: "nota"},
-              "Administrador: todo. Recepción: agenda, chats, " + et().cliente.p +
-              " y cobros. " + cap(et().profesional.s) + ": solo su agenda y sus " +
-              et().cliente.p + "."),
-          lista, msg,
-          h("div", {class: "card", style: "margin-top:18px"},
-              h("h2", {}, "Agregar a alguien"),
-              h("label", {}, "Nombre (opcional)", nombre),
+        const darAcceso = (d) => {
+          const nombre = h("input", {value: d.data().nombre || "", maxlength: 60});
+          const email = h("input", {type: "email", autocomplete: "off"});
+          const pass = h("input", {type: "text", autocomplete: "new-password",
+            placeholder: "Mínimo 8 caracteres"});
+          const err = h("p", {role: "alert"});
+          const ok = h("button", {}, "Dar acceso");
+          let cerrar = () => {};
+          ok.addEventListener("click", async () => {
+            ok.disabled = true;
+            try {
+              await llamar("crearMiembro", {rol: "profesional", profesionalId: d.id,
+                nombre: nombre.value, email: email.value, password: pass.value});
+              cerrar();
+              toast("Acceso creado. Pasale el email y la contraseña.");
+              recargar();
+            } catch (e) {
+              aviso(err, e.message || "No se pudo crear el acceso.");
+              ok.disabled = false;
+            }
+          });
+          cerrar = modal(`Acceso de ${d.data().nombre}`,
+              h("p", {class: "nota"},
+                  `Con este acceso ve solo su agenda y sus ${et().cliente.p}.`),
+              h("label", {}, "Nombre", nombre),
               h("label", {}, "Email", email),
               h("label", {}, "Contraseña inicial", pass),
-              h("label", {}, "Rol", rolN), cajaProf, err, agregar));
-      cargar();
+              err,
+              h("div", {class: "pie"},
+                  h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
+        };
+
+        const quitar = async (m) => {
+          if (!confirm(`¿Quitar el acceso de ${m.nombre || m.email}?`)) return;
+          try {
+            await llamar("quitarMiembro", {uid: m.uid});
+            toast("Acceso quitado.");
+            recargar();
+          } catch (e) {
+            aviso(msg, e.message || "No se pudo quitar.");
+          }
+        };
+
+        const bloque = (d) => {
+          const m = deProf.get(d.id);
+          return h("div", {class: "prof-bloque"},
+              tarjetaProfesional(d, ss.docs),
+              h("div", {class: "acceso-prof"},
+                  m ? [h("span", {}, "Acceso al sistema: ", h("strong", {}, m.email)),
+                    h("button", {class: "peligro", onclick: () => quitar(m)}, "Quitar acceso")] :
+                  [h("span", {class: "nota"}, "Sin acceso al sistema"),
+                    h("button", {class: "sec", onclick: () => darAcceso(d)}, "Dar acceso")]));
+        };
+
+        const seccionBloq = h("div", {style: "margin-top:26px"});
+        seccionBloqueos(ps.docs, seccionBloq);
+
+        // Administración y recepción.
+        const filas = otros.map((m) => {
+          const rolSel = h("select", {}, ["admin", "recepcion"].map((k) =>
+            h("option", {value: k, selected: k === m.rol}, ROLES_TXT[k])));
+          return h("div", {class: "card fila-equipo"},
+              h("div", {}, h("strong", {}, m.nombre || m.email),
+                  h("small", {style: "display:block;color:var(--tenue)"}, m.nombre ? m.email : "")),
+              rolSel,
+              h("button", {class: "sec", onclick: async () => {
+                try {
+                  await llamar("cambiarMiembro", {uid: m.uid, rol: rolSel.value, profesionalId: ""});
+                  toast("Cambio guardado ✓");
+                  recargar();
+                } catch (e) {
+                  aviso(msg, e.message || "No se pudo guardar.");
+                }
+              }}, "Guardar"),
+              h("button", {class: "peligro", onclick: () => quitar(m)}, "Quitar"));
+        });
+        const nombre = h("input", {maxlength: 60, autocomplete: "off"});
+        const email = h("input", {type: "email", autocomplete: "off"});
+        const pass = h("input", {type: "text", autocomplete: "new-password",
+          placeholder: "Mínimo 8 caracteres"});
+        const rolN = h("select", {}, ["recepcion", "admin"].map((k) =>
+          h("option", {value: k}, ROLES_TXT[k])));
+        const err = h("p", {role: "alert"});
+        const agregar = h("button", {}, "Agregar");
+        agregar.addEventListener("click", async () => {
+          agregar.disabled = true;
+          try {
+            await llamar("crearMiembro", {nombre: nombre.value, email: email.value,
+              password: pass.value, rol: rolN.value});
+            toast("Listo. Pasale el email y la contraseña para que ingrese.");
+            recargar();
+          } catch (e) {
+            aviso(err, e.message || "No se pudo agregar.");
+            agregar.disabled = false;
+          }
+        });
+
+        el.replaceChildren(
+            h("h2", {}, `${cap(et().profesional.p)} y horarios`),
+            ...ps.docs.map(bloque),
+            h("button", {class: "sec", onclick: async () => {
+              try {
+                await addDoc(col("profesionales"), {
+                  nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
+                  serviciosIds: [], horarios: [], activo: true,
+                });
+                recargar();
+              } catch (e) {
+                aviso(msg, "No se pudo agregar: " + e.message);
+              }
+            }}, `Agregar ${et().profesional.s}`),
+            msg,
+            h("p", {class: "nota"},
+                "Los cambios se aplican al instante en el bot. Sin " +
+                `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}. ` +
+                `Cada ${et().profesional.s} con acceso ve solo su agenda y sus ${et().cliente.p}.`),
+            seccionBloq,
+            h("h2", {style: "margin-top:26px"}, "Administración y recepción"),
+            h("p", {class: "nota"},
+                "Administrador: todo. Recepción: agenda, chats, " + et().cliente.p + " y cobros."),
+            ...filas,
+            h("div", {class: "card", style: "margin-top:12px"},
+                h("h3", {}, "Agregar a alguien"),
+                h("label", {}, "Nombre (opcional)", nombre),
+                h("label", {}, "Email", email),
+                h("label", {}, "Contraseña inicial", pass),
+                h("label", {}, "Rol", rolN), err, agregar));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
     };
 
     const vistaEstadisticas = (el) => {
@@ -3374,7 +3392,6 @@
         ["gestion", "Gestión", vistaGestion],
         ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["servicios", cap(et().servicio.p), vistaServicios],
-        ["profesionales", cap(et().profesional.p), vistaProfesionales],
         ["equipo", "Equipo", vistaEquipo],
       ];
       // Qué ve cada rol.
