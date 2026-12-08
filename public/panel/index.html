@@ -474,6 +474,9 @@
     .marca-form label { flex: 1 1 180px; display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
     .marca-form input[type=color] { padding: 2px; height: 40px; width: 64px; }
     .login-marca { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 15px; background: var(--oscuro); margin-bottom: 6px; box-shadow: 0 8px 20px rgba(31, 35, 41, .25); }
+    .top-marca { display: flex; align-items: center; gap: 12px; }
+    .top-marca .iso { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--oscuro); display: grid; place-items: center; box-shadow: 0 4px 10px rgba(31, 35, 41, .25); }
+    .top-marca .iso svg { width: 23px; height: 19px; }
     .login-marca svg { width: 37px; height: 31px; }
     .login h1 { letter-spacing: .02em; }
     body:has(.login) { background: linear-gradient(150deg, var(--marca) 0%, var(--marca-osc) 100%); min-height: 100vh; }
@@ -558,6 +561,12 @@
 
     // Isotipo de Nexum (mismo dibujo que la app).
     const LOGO_NEXUM = `<svg viewBox="19.5 7 250 210" fill="#fff"><path d="M66 44h45v44h-45zM66 95h19v30h-19zM90 95h21v30h-21zM85 130V151C84.02 150.68 82.83 152 82.5 152H66V130ZM111 130V150.5L109.5 152H93.5C92.96 152 91.27 150.46 90 151V130ZM85 156V180L66 179V156ZM90 156h21v23h-21zM162 88H116V47ZM116 98L168 142.99C157.93 142.62 143.36 145.97 133.71 143.79C132.26 143.46 116 129.68 116 128.5V98ZM172 139L121 94H168.5C168.75 94 172 97.25 172 97.5V139ZM173 148V177C170.75 176.66 168.31 174.4 166.53 172.97C159.38 167.26 147.46 157.5 141.47 151.03C140.55 150.04 139.65 149.62 140 148ZM178 44h20v22h-20zM203 44h20v22h-20zM198 70V91C195.5 92.03 178 92.53 178 91V70ZM223 70V90.5L221.5 92H203V70ZM178 96h20v47h-20zM223 96V143C220.79 143.86 203 144.38 203 143V96ZM223 148V179H178V149.5L179.5 148Z"/></svg>`;
+
+    const isotipo = () => {
+      const m = h("span", {class: "iso", "aria-hidden": "true"});
+      m.innerHTML = LOGO_NEXUM;
+      return m;
+    };
 
     // Nombre del producto: se cambia solo acá.
     const MARCA = "Nexum Salud";
@@ -1020,7 +1029,8 @@
       };
       $app.append(
           h("header", {class: "top"},
-              h("div", {}, h("h1", {}, "Empresas"), h("small", {}, "Administración")),
+              h("div", {class: "top-marca"}, isotipo(),
+                  h("div", {}, h("h1", {}, "Empresas"), h("small", {}, "Administración"))),
               h("button", {class: "sec", onclick: () => signOut(auth)}, "Salir")),
           lista, formNuevaEmpresa(recargar));
       recargar();

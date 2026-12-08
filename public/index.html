@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexum Salud · Turnos, pacientes, cobros y WhatsApp</title>
+<meta name="description" content="Sistema de gestión para consultorios: agenda, turnos fijos, pacientes, cobros y recordatorios por WhatsApp en un solo lugar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --grafito: #1f2329; --petroleo: #1e3a4c; --verde: #2d6a4f; --verde-osc: #1b4332;
+    --fondo: #f8f9fa; --linea: #dee2e6; --tenue: #6c757d; --tinta: #1a1a2e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--tinta); background: #fff; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { padding-left: 20px; padding-right: 20px; }
+  @media (min-width: 900px) { .wrap { padding-left: 64px; padding-right: 64px; } }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font-size: 24px; font-weight: 700; color: var(--grafito); line-height: 1.25; }
+  @media (min-width: 900px) { h2 { font-size: 30px; } }
+  .sec { padding-top: 48px; padding-bottom: 48px; }
+  @media (min-width: 900px) { .sec { padding-top: 80px; padding-bottom: 80px; } }
+  .gris { background: var(--fondo); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--verde); background: var(--verde); color: #fff; padding: 15px 28px; border-radius: 10px; font: 600 15px "Inter", sans-serif; text-decoration: none; cursor: pointer; min-height: 48px; }
+  .btn:hover { background: var(--verde-osc); border-color: var(--verde-osc); }
+  .btn.sec2 { background: transparent; color: var(--verde); }
+  .btn.sec2:hover { background: #e6f2ec; }
+  .btn:focus-visible, a:focus-visible { outline: 3px solid #52b788; outline-offset: 2px; }
+  [data-consulta] { display: none; }
+  .btn.chico { padding: 10px 20px; min-height: 40px; font-size: 14px; }
+  /* nav */
+  nav.barra { display: flex; align-items: center; justify-content: space-between; padding-top: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--linea); }
+  .marca { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .iso { width: 32px; height: 32px; border-radius: 8px; background: var(--grafito); display: grid; place-items: center; box-shadow: 0 4px 10px rgba(31,35,41,.25); }
+  .iso svg { width: 19px; height: 16px; }
+  .marca b { font-size: 16px; letter-spacing: 3px; font-weight: 700; color: var(--grafito); }
+  .marca span { font-size: 11px; letter-spacing: 1.5px; color: var(--tenue); font-weight: 500; margin-left: -2px; align-self: flex-end; padding-bottom: 2px; }
+  /* hero */
+  .hero { background: var(--fondo); display: grid; gap: 40px; align-items: center; }
+  @media (min-width: 900px) { .hero { grid-template-columns: 5fr 6fr; gap: 48px; } }
+  .hero h1 { font-size: 32px; line-height: 1.15; font-weight: 700; color: var(--grafito); }
+  @media (min-width: 900px) { .hero h1 { font-size: 46px; } }
+  .hero p { margin-top: 20px; color: var(--tenue); line-height: 1.55; max-width: 440px; }
+  .acciones { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+  /* maqueta de agenda */
+  .ventana { background: #fff; border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; box-shadow: 0 12px 24px rgba(0,0,0,.06); max-width: 640px; }
+  .ventana .bar { height: 32px; background: #f1f3f5; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .ventana .bar i { width: 8px; height: 8px; border-radius: 50%; background: #e0e0e0; }
+  .agenda { display: grid; grid-template-columns: 56px repeat(3, 1fr); font-size: 12px; }
+  .agenda > div { border-bottom: 1px solid #eef0f2; min-height: 46px; padding: 4px 6px; }
+  .agenda .h { color: var(--tenue); font-weight: 500; min-height: 36px; display: flex; align-items: center; }
+  .agenda .t { color: var(--tenue); }
+  .tur { border-radius: 8px; padding: 6px 8px; font-weight: 500; line-height: 1.25; }
+  .tur small { display: block; font-weight: 400; opacity: .8; }
+  .tur.v { background: #e6f2ec; color: var(--verde-osc); border-left: 3px solid var(--verde); }
+  .tur.a { background: #fbf3d9; color: #6b4f00; border-left: 3px solid #d4a017; }
+  .tur.p { background: #e5eff4; color: var(--petroleo); border-left: 3px solid #457b9d; }
+  /* problema */
+  .estrecho { max-width: 640px; margin: 0 auto; }
+  .estrecho p { margin-top: 16px; color: var(--tenue); line-height: 1.6; }
+  /* tarjetas */
+  .tarjetas { margin-top: 32px; display: grid; gap: 20px; }
+  @media (min-width: 720px) { .tarjetas { grid-template-columns: 1fr 1fr; } }
+  .tarjeta { display: flex; gap: 16px; padding: 24px; border: 1px solid var(--linea); border-radius: 14px; background: #fff; }
+  .icono { flex: none; width: 44px; height: 44px; border-radius: 12px; background: rgba(45,106,79,.1); color: var(--verde); display: grid; place-items: center; }
+  .icono svg { width: 22px; height: 22px; }
+  .tarjeta h3 { font-size: 17px; font-weight: 600; color: var(--grafito); }
+  .tarjeta p { margin-top: 6px; font-size: 14px; line-height: 1.55; color: var(--tenue); }
+  .etiqueta { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(45,106,79,.1); color: var(--verde); font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+  /* módulos */
+  .chips { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .chip { padding: 10px 16px; background: #fff; border: 1px solid var(--linea); border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--grafito); }
+  /* por qué */
+  .cuatro { margin-top: 40px; display: grid; gap: 32px; }
+  @media (min-width: 900px) { .cuatro { grid-template-columns: repeat(4, 1fr); } }
+  .cuatro .icono { background: none; width: auto; height: auto; justify-content: start; }
+  .cuatro h3 { margin-top: 14px; font-size: 16px; font-weight: 600; color: var(--grafito); }
+  .cuatro p { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--tenue); }
+  /* pasos */
+  .pasos { margin-top: 40px; display: grid; gap: 16px; }
+  @media (min-width: 760px) { .pasos { grid-template-columns: repeat(3, 1fr); gap: 24px; } }
+  .paso { padding: 24px; background: #fff; border: 1px solid var(--linea); border-radius: 14px; }
+  .paso .fila { display: flex; align-items: center; justify-content: space-between; }
+  .paso .icono { background: rgba(31,35,41,.06); color: var(--grafito); border-radius: 10px; width: 40px; height: 40px; }
+  .paso .n { font-size: 28px; font-weight: 700; color: rgba(31,35,41,.15); }
+  .paso h3 { margin-top: 16px; font-size: 17px; font-weight: 700; color: var(--grafito); }
+  .paso p { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--tenue); }
+  .centro { margin-top: 36px; text-align: center; }
+  /* cta + pie */
+  .cta { background: var(--grafito); text-align: center; padding-top: 56px; padding-bottom: 56px; }
+  .cta h2 { color: #fff; font-size: 24px; }
+  @media (min-width: 900px) { .cta h2 { font-size: 32px; } .cta { padding-top: 80px; padding-bottom: 80px; } }
+  .cta .acciones { justify-content: center; }
+  .cta .btn { background: #fff; color: var(--grafito); border-color: #fff; }
+  .cta .btn:hover { background: #e9ecef; }
+  .cta .btn.sec2 { background: transparent; color: #fff; border-color: #fff; }
+  .cta .btn.sec2:hover { background: rgba(255,255,255,.1); }
+  footer { background: var(--petroleo); color: rgba(255,255,255,.72); font-size: 13px; text-align: center; padding: 24px 20px; }
+  footer a { color: rgba(255,255,255,.9); }
+  @media (prefers-reduced-motion: no-preference) { .btn { transition: background .15s, border-color .15s; } }
+</style>
+</head>
+<body>
+
+<nav class="barra wrap">
+  <a class="marca" href="/">
+    <span class="iso"><svg viewBox="19.5 7 250 210" fill="#fff"><path d="M66 44h45v44h-45zM66 95h19v30h-19zM90 95h21v30h-21zM85 130V151C84.02 150.68 82.83 152 82.5 152H66V130ZM111 130V150.5L109.5 152H93.5C92.96 152 91.27 150.46 90 151V130ZM85 156V180L66 179V156ZM90 156h21v23h-21zM162 88H116V47ZM116 98L168 142.99C157.93 142.62 143.36 145.97 133.71 143.79C132.26 143.46 116 129.68 116 128.5V98ZM172 139L121 94H168.5C168.75 94 172 97.25 172 97.5V139ZM173 148V177C170.75 176.66 168.31 174.4 166.53 172.97C159.38 167.26 147.46 157.5 141.47 151.03C140.55 150.04 139.65 149.62 140 148ZM178 44h20v22h-20zM203 44h20v22h-20zM198 70V91C195.5 92.03 178 92.53 178 91V70ZM223 70V90.5L221.5 92H203V70ZM178 96h20v47h-20zM223 96V143C220.79 143.86 203 144.38 203 143V96ZM223 148V179H178V149.5L179.5 148Z"/></svg></span>
+    <b>NEXUM</b><span>SALUD</span>
+  </a>
+  <a class="btn chico" href="/panel/">Ingresar</a>
+</nav>
+
+<header class="hero wrap sec">
+  <div>
+    <h1>Todo tu consultorio,<br>en un solo lugar.</h1>
+    <p>Agenda, turnos fijos, pacientes, cobros y recordatorios por WhatsApp, conectados entre sí. Nexum Salud te da control real de tu consultorio, desde el pedido del turno hasta el cobro de la sesión.</p>
+    <div class="acciones">
+      <a class="btn" href="/panel/">Ingresar</a>
+      <a class="btn sec2" href="#" data-consulta>Quiero sumar mi consultorio</a>
+    </div>
+  </div>
+  <div class="ventana" role="img" aria-label="Vista de ejemplo de la agenda semanal">
+    <div class="bar"><i></i><i></i><i></i></div>
+    <div class="agenda">
+      <div class="h"></div><div class="h">Profesional 1</div><div class="h">Profesional 2</div><div class="h">Profesional 3</div>
+      <div class="t">09:00</div><div><div class="tur v">Sesión individual<small>45 min · fijo</small></div></div><div></div><div><div class="tur p">Primera entrevista<small>60 min</small></div></div>
+      <div class="t">10:00</div><div></div><div><div class="tur v">Sesión individual<small>45 min · fijo</small></div></div><div></div>
+      <div class="t">11:00</div><div><div class="tur a">Terapia<small>Cobro pendiente</small></div></div><div></div><div><div class="tur v">Sesión individual<small>45 min · fijo</small></div></div>
+      <div class="t">12:00</div><div></div><div><div class="tur p">Primera entrevista<small>60 min</small></div></div><div></div>
+    </div>
+  </div>
+</header>
+
+<section class="sec wrap">
+  <div class="estrecho">
+    <h2>¿Manejás tu consultorio entre WhatsApp, agenda de papel y Excel?</h2>
+    <p>Cuando la información está repartida, se pierden turnos, se olvidan cobros y se atiende el teléfono en medio de una sesión. Nexum Salud une agenda, pacientes, WhatsApp y cobros en un mismo sistema, para que sepas qué tenés cada día, qué te deben y cuánto corresponde a cada profesional.</p>
+  </div>
+</section>
+
+<section class="sec wrap gris">
+  <span class="etiqueta">Todo incluido</span>
+  <h2>Atendé más, con menos trabajo</h2>
+  <div class="tarjetas">
+    <div class="tarjeta"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><div><h3>Turnos por WhatsApp</h3><p>Tus pacientes sacan, cambian o cancelan su turno chateando, a cualquier hora. El turno entra solo a la agenda.</p></div></div>
+    <div class="tarjeta"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></div><div><h3>Turnos fijos semanales</h3><p>El paciente que viene todas las semanas queda reservado automáticamente, con aviso si algún día no se puede.</p></div></div>
+    <div class="tarjeta"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></div><div><h3>Cobros y liquidación</h3><p>Registrá cada pago y mirá por mes cuánto se facturó, cuánto se cobró y cuánto corresponde a cada profesional, por porcentaje o alquiler del consultorio.</p></div></div>
+    <div class="tarjeta"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><div><h3>Recordatorios y lista de espera</h3><p>Avisos automáticos antes de cada turno y, si se libera un horario, se le ofrece a quien estaba esperando.</p></div></div>
+  </div>
+</section>
+
+<section class="sec wrap">
+  <h2>Un sistema, todo el consultorio</h2>
+  <div class="chips"><span class="chip">Agenda</span><span class="chip">Turnos fijos semanales</span><span class="chip">Pacientes</span><span class="chip">Profesionales y horarios</span><span class="chip">Obras sociales</span><span class="chip">Recordatorios por WhatsApp</span><span class="chip">Lista de espera</span><span class="chip">Cobros</span><span class="chip">Liquidación por profesional</span><span class="chip">Estadísticas</span><span class="chip">Asistente con IA</span><span class="chip">Varios consultorios</span></div>
+</section>
+
+<section class="sec wrap gris">
+  <h2>Por qué Nexum Salud</h2>
+  <div class="cuatro">
+    <div><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div><h3>En la compu y en el celular</h3><p>Entrá desde el navegador, con los mismos datos al día en todos lados.</p></div>
+    <div><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></div><h3>Todo conectado entre sí</h3><p>Un turno pedido por WhatsApp aparece en la agenda, avisa al paciente y queda listo para cobrar.</p></div>
+    <div><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a6 6 0 0 0-3-5.2"/></svg></div><h3>Para varios profesionales</h3><p>Cada uno con sus horarios, sus prácticas y su liquidación, en el mismo consultorio.</p></div>
+    <div><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 21.5l8.8-8.5a5.2 5.2 0 0 0 0-7.4z"/></svg></div><h3>Pensado para la salud</h3><p>Hecho para psicología, fonoaudiología y consultorios, no una planilla genérica.</p></div>
+  </div>
+</section>
+
+<section class="sec wrap" id="contacto">
+  <h2>Un plan a la medida de tu consultorio</h2>
+  <p style="margin-top:8px;color:var(--tenue)">Armamos tu plan según tu especialidad, la cantidad de profesionales y lo que necesitás usar.</p>
+  <div class="pasos">
+    <div class="paso"><div class="fila"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/></svg></div><span class="n">1</span></div><h3>Contanos de tu consultorio</h3><p>Qué especialidades atienden y cuántos profesionales son.</p></div>
+    <div class="paso"><div class="fila"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M10 9l5 2.5-5 2.5z"/><path d="M8 21h8"/></svg></div><span class="n">2</span></div><h3>Te lo mostramos funcionando</h3><p>Probás la agenda y el asistente con tus propias prácticas y horarios.</p></div>
+    <div class="paso"><div class="fila"><div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></div><span class="n">3</span></div><h3>Recibís tu plan</h3><p>Con lo que de verdad usás, sin pagar por lo que no necesitás.</p></div>
+  </div>
+  <div class="centro"><a class="btn" href="#" data-consulta>Consultá tu plan a medida</a></div>
+</section>
+
+<section class="cta wrap">
+  <h2>¿Listo para ordenar tu consultorio?</h2>
+  <div class="acciones">
+    <a class="btn" href="/panel/">Ingresar</a>
+    <a class="btn sec2" href="#" data-consulta>Quiero sumar mi consultorio</a>
+  </div>
+</section>
+
+<footer>Nexum Salud · <span id="anio"></span> · <a href="/privacidad.html">Política de privacidad</a></footer>
+
+<script>
+  // WhatsApp de consultas. Completar con código de país, sin + ni espacios (ej. 5492235551234).
+  // Si queda vacío, los botones de consulta quedan ocultos.
+  var WHATSAPP_CONSULTAS = "";
+  document.getElementById("anio").textContent = new Date().getFullYear();
+  if (WHATSAPP_CONSULTAS) {
+    document.querySelectorAll("[data-consulta]").forEach(function (a) {
+      a.href = "https://wa.me/" + WHATSAPP_CONSULTAS + "?text=" +
+        encodeURIComponent("Hola, quiero consultar por Nexum Salud para mi consultorio.");
+      a.target = "_blank"; a.rel = "noopener"; a.style.display = "inline-flex";
+    });
+  }
+</script>
+</body>
+</html>
