@@ -580,22 +580,11 @@
     const et = () => ({...ETIQ_DEF, ...(emp?.etiquetas || {})});
     const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 
-    // Marca de la empresa: color y logo que elige quien administra el sistema.
-    const COLOR_OK = /^#[0-9a-f]{6}$/i;
-    const aplicarMarca = (color) => {
-      const r = document.documentElement.style;
-      if (COLOR_OK.test(color || "")) r.setProperty("--marca", color);
-      else r.removeProperty("--marca");
-    };
+    // Los colores son siempre los de Nexum; cada empresa solo puede tener su logo.
+    const aplicarMarca = () => document.documentElement.style.removeProperty("--marca");
     const salirDelPanel = () => {
       aplicarMarca(null);
       $app.className = "";
-    };
-    // Luminancia aproximada: un color muy claro dejaría el texto blanco ilegible.
-    const muyClaro = (hex) => {
-      const n = parseInt(hex.slice(1), 16);
-      const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255);
-      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.6;
     };
     const iniciales = (nombre) => (nombre || "?").split(/\s+/).filter(Boolean)
         .slice(0, 2).map((w) => w[0].toUpperCase()).join("");
@@ -840,24 +829,20 @@
         }
       }}, "Guardar número");
 
-      const color = h("input", {type: "color", value: e.color || "#0a6b50"});
       const logo = h("input", {type: "url", placeholder: "https://… (opcional)",
         value: e.logoUrl || ""});
       const guardarMarca = h("button", {class: "sec", onclick: async () => {
-        if (muyClaro(color.value)) {
-          return aviso(msg, "Ese color es muy claro: el texto blanco no se leería.");
-        }
         const url = logo.value.trim();
         if (url && !/^https:\/\//.test(url)) {
           return aviso(msg, "El logo tiene que ser un link que empiece con https://");
         }
         try {
-          await updateDoc(d.ref, {color: color.value, logoUrl: url});
-          aviso(msg, "Marca guardada ✓", true);
+          await updateDoc(d.ref, {logoUrl: url});
+          aviso(msg, "Logo guardado ✓", true);
         } catch (err) {
           aviso(msg, "No se pudo guardar: " + err.message);
         }
-      }}, "Guardar marca");
+      }}, "Guardar logo");
 
       const iaOn = h("input", {type: "checkbox", checked: e.ia?.activa === true});
       const iaTope = h("input", {type: "number", min: 0, step: 50,
@@ -927,7 +912,6 @@
                   "Recontacto automático (avisar para volver a sacar turno)"),
               guardarRec),
           h("div", {class: "marca-form"},
-              h("label", {}, "Color", color),
               h("label", {}, "Logo (link de imagen)", logo),
               guardarMarca),
           h("div", {class: "acciones"},
