@@ -88,6 +88,7 @@ const reservar = async (db, eid, d) => {
       estado: "reservado",
       recordatorioEnviado: false,
       creadoAt: FieldValue.serverTimestamp(),
+      ...(d.extra || {}),
     });
     return ref.id;
   });

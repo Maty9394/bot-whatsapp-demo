@@ -1067,6 +1067,13 @@
         value: turno ? claveDia(turno.inicio) : iso(new Date())});
       const horas = h("div", {class: "horas"});
       const avisar = h("input", {type: "checkbox", checked: true});
+      const repetir = h("input", {type: "checkbox"});
+      const hasta = h("input", {type: "date"});
+      const filaHasta = h("label", {style: "display:none"},
+          "Repetir hasta (opcional, si no, sigue hasta que lo termines)", hasta);
+      repetir.addEventListener("change", () => {
+        filaHasta.style.display = repetir.checked ? "" : "none";
+      });
       const err = h("p", {role: "alert"});
       const guardar = h("button", {disabled: true},
           turno ? "Mover" : `Agendar ${et().turno.s}`);
@@ -1126,15 +1133,21 @@
             profesionalId: selProf.value, fecha: fecha.value, hora,
             avisar: avisar.checked,
           };
+          const nuevo = {
+            ...base, servicioId: selServ.value, telefono: tel.value,
+            nombre: nombre.value,
+          };
           const r = turno ?
             await llamar("reprogramarTurno", {...base, turnoId: turno.id}) :
-            await llamar("crearTurno", {
-              ...base, servicioId: selServ.value, telefono: tel.value,
-              nombre: nombre.value,
-            });
+            repetir.checked ?
+              await llamar("crearSerie", {...nuevo, hasta: hasta.value || null}) :
+              await llamar("crearTurno", nuevo);
           cacheClientes.clear();
           cerrar();
-          alListo(textoAviso(r.aviso));
+          alListo(r.serieId ?
+            `Turno fijo creado: ${r.creadas} ${et().turno.p} agendad${et().turno.f ? "a" : "o"}s. ` +
+            (r.saltadas.length ? `No se pudo en ${r.saltadas.length} fecha(s) (bloqueo u horario ocupado). ` : "") +
+            textoAviso(r.aviso) : textoAviso(r.aviso));
         } catch (e) {
           aviso(err, e.message || "No se pudo guardar.");
           guardar.disabled = false;
@@ -1151,6 +1164,11 @@
           h("label", {}, cap(et().profesional.s), selProf),
           h("label", {}, "Fecha", fecha),
           h("div", {}, h("small", {class: "nota"}, "Horario"), horas),
+          ...(turno ? [] : [
+            h("label", {class: "chk"}, repetir,
+                "Repetir todas las semanas (turno fijo)"),
+            filaHasta,
+          ]),
           h("label", {class: "chk"}, avisar,
               `Avisar a ${et().cliente.s} por WhatsApp`),
           err,
@@ -1217,7 +1235,8 @@
             h("strong", {}, nombre),
             h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
             h("span", {}, `Tel. +${t.clienteId}`)),
-        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado),
+        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado,
+            t.serieId ? " · fijo" : ""),
         h("div", {class: "acciones"},
             (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
               h("button", {
@@ -1227,6 +1246,46 @@
             ["reservado", "confirmado"].includes(t.estado) ?
               h("button", {class: "sec",
                 onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : []));
+
+    const DIAS_SEM = ["", "lunes", "martes", "miércoles", "jueves", "viernes",
+      "sábados", "domingos"];
+    const verSeries = async () => {
+      const lista = h("div", {class: "agenda"});
+      let cerrar = () => {};
+      const pintar = async () => {
+        const snap = await getDocs(query(col("series"), where("activa", "==", true)));
+        const items = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+        const nombres = await Promise.all(items.map((x) => nombreDe(x.clienteId)));
+        lista.replaceChildren(...(items.length ? items.map((x, i) =>
+          h("div", {class: "turno"},
+              h("div", {class: "datos"},
+                  h("strong", {}, nombres[i] || "Cliente"),
+                  h("span", {}, `Todos los ${DIAS_SEM[x.dia]} a las ${x.hora}`),
+                  h("span", {}, `${x.servicioNombre} · ${x.profesionalNombre}`),
+                  x.hasta ? h("span", {}, `Hasta el ${x.hasta}`) : []),
+              h("div", {class: "acciones"},
+                  h("button", {class: "peligro", onclick: async () => {
+                    if (!confirm("¿Terminar este turno fijo? Se cancelan los " +
+                        `${et().turno.p} que quedan y le avisamos a ${et().cliente.s}.`)) return;
+                    try {
+                      const r = await llamar("cancelarSerie", {serieId: x.id});
+                      toast(`Turno fijo terminado. ${r.canceladas} cancelad${et().turno.f ? "a" : "o"}s. ` +
+                        textoAviso(r.aviso));
+                      pintar();
+                    } catch (e) {
+                      alert("No se pudo terminar: " + e.message);
+                    }
+                  }}, "Terminar")))) :
+          [h("p", {class: "vacio"}, `No hay ${et().turno.p} fijos. Se crean desde "Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}".`)]));
+      };
+      cerrar = modal(`${cap(et().turno.p)} fijos`, lista,
+          h("div", {class: "pie"}, h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
+      try {
+        await pintar();
+      } catch (e) {
+        lista.replaceChildren(h("p", {class: "error"}, "No se pudo leer: " + e.message));
+      }
+    };
 
     const vistaAgenda = (el) => {
       const fecha = h("input", {type: "date", value: iso(new Date())});
@@ -1269,6 +1328,7 @@
                 fecha.value = iso(new Date());
                 cargar();
               }}, "Hoy"),
+              h("button", {class: "sec", onclick: verSeries}, "Fijos"),
               h("button", {onclick: () => formTurno({alListo: toast})},
                   `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
           lista);
