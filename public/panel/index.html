@@ -2334,6 +2334,56 @@
       }
     };
 
+    /* ---------- Lista de espera ---------- */
+    const vistaEspera = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const [snap, servs, profs] = await Promise.all([
+          getDocs(col("espera")), getDocs(col("servicios")), getDocs(col("profesionales")),
+        ]);
+        const nom = (docs) => Object.fromEntries(docs.docs.map((d) => [d.id, d.data().nombre]));
+        const sv = nom(servs);
+        const pr = nom(profs);
+        const lista = snap.docs.filter((d) => d.data().estado === "activa")
+            .sort((a, b) => (a.data().creadoAt?.toMillis() || 0) -
+              (b.data().creadoAt?.toMillis() || 0));
+        const nombres = await Promise.all(lista.map((d) => nombreDe(d.data().clienteId)));
+        const hace = (ts) => {
+          const dias = Math.floor((Date.now() - (ts?.toMillis() || Date.now())) / 86400000);
+          return dias < 1 ? "hoy" : dias === 1 ? "hace 1 día" : `hace ${dias} días`;
+        };
+        el.replaceChildren(
+            h("h2", {}, "Lista de espera"),
+            h("p", {class: "nota"},
+                `Cuando se libera un ${et().turno.s} del mismo ${et().servicio.s} y ` +
+                `${et().profesional.s}, el bot avisa por WhatsApp a los primeros de esta ` +
+                "lista. Las anotaciones vencen a los 14 días."),
+            lista.length ? lista.map((d, i) => {
+              const w = d.data();
+              return h("div", {class: "card fila-espera"},
+                  h("div", {},
+                      h("strong", {}, nombreOTel(nombres[i], w.clienteId)),
+                      h("small", {}, `+${w.clienteId}`)),
+                  h("p", {class: "nota"},
+                      `${sv[w.servicioId] || "—"} · ${pr[w.profesionalId] || "—"} · ` +
+                      `anotado ${hace(w.creadoAt)}` +
+                      (w.avisadoAt ? " · ya se le avisó de un horario" : "")),
+                  h("div", {class: "acciones"},
+                      h("button", {class: "sec", onclick: () => irA("chats", w.clienteId)},
+                          "Abrir chat"),
+                      h("button", {class: "peligro", onclick: async () => {
+                        await deleteDoc(d.ref);
+                        toast("Quitado de la lista de espera");
+                        vistaEspera(el);
+                      }}, "Quitar")));
+            }) : h("p", {class: "nota"},
+                "Nadie está esperando. Cuando un paciente pida un horario que no hay, " +
+                "el bot le ofrece anotarse y aparece acá."));
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
     /* ---------- Ficha del cliente ---------- */
     const fmtFecha = (ts) => ts.toDate().toLocaleDateString("es-AR", {
       day: "2-digit", month: "2-digit", timeZone: emp.zonaHoraria,
@@ -3209,6 +3259,16 @@
       };
 
       const abrirDetalle = (t, nombre) => {
+        // Obra social y nº de afiliado del paciente, para tenerlos a mano al atender.
+        const cobertura = h("p", {class: "nota"});
+        if (emp.obrasSociales) {
+          getDoc(doc(db, `empresas/${eid}/clientes/${t.clienteId}`)).then((c) => {
+            const d = c.exists() ? c.data() : {};
+            cobertura.textContent = d.obraSocial ?
+              `Cobertura: ${d.obraSocial}${d.afiliado ? ` · afiliado ${d.afiliado}` : ""}` :
+              "Cobertura: particular";
+          }).catch(() => {});
+        }
         detalle.replaceChildren(h("div", {class: "card detalle-turno"},
             h("div", {class: "ficha-cab"},
                 h("div", {},
@@ -3218,6 +3278,7 @@
                     ETIQUETA[t.estado] || t.estado)),
             h("p", {}, `${fmtFechaHora(t.inicio)} a ${hora(t.fin)} · ` +
               `${t.servicioNombre} · ${t.profesionalNombre}`),
+            cobertura,
             h("div", {class: "acciones"},
                 (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
                   h("button", {
@@ -3420,6 +3481,7 @@
         ["calendario", "Calendario", vistaCalendario],
         ["chats", "Chats", vistaChats],
         ["clientes", cap(et().cliente.p), vistaClientes],
+        ["espera", "Lista de espera", vistaEspera],
         ["gestion", "Gestión", vistaGestion],
         ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["servicios", cap(et().servicio.p), vistaServicios],
@@ -3428,7 +3490,7 @@
       // Qué ve cada rol.
       const VISIBLES = {
         admin: null,
-        recepcion: ["inicio", "agenda", "calendario", "chats", "clientes"],
+        recepcion: ["inicio", "agenda", "calendario", "chats", "clientes", "espera"],
         profesional: ["inicio", "agenda", "calendario", "clientes", "gestion"],
       };
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
@@ -3445,7 +3507,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente", "probar"].includes(id));
+          "obras", "asistente", "probar", "espera"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
