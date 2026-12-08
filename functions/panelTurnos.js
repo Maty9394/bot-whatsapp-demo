@@ -73,10 +73,31 @@ const crearTurno = async (db, uid, d) => {
         "Escribí el nombre del cliente (mínimo 3 letras).");
   }
 
-  const id = await turnos.reservar(db, eid, {
-    prof, servicio, fecha: d.fecha, hora: d.hora, zona: emp.zonaHoraria,
-    cliente: tel, sinMargen: true, origen: "panel",
-  });
+  const sobre = d.sobreturno === true;
+  let id;
+  if (sobre) {
+    const r = await turnos.reservarSobreturno(db, eid, {
+      prof, servicio, fecha: d.fecha, hora: d.hora, zona: emp.zonaHoraria,
+      cliente: tel, origen: "panel",
+    });
+    if (r.error === "bloqueado") {
+      throw fallo("failed-precondition", "Ese día está bloqueado.");
+    }
+    if (r.error === "pasado") {
+      throw fallo("failed-precondition", "Ese horario ya pasó.");
+    }
+    if (r.error === "limite") {
+      throw fallo("failed-precondition",
+          `Ya hay ${turnos.MAX_SOBRETURNOS_DIA} sobreturnos ese día para ` +
+          `${prof.nombre}. Elegí otro día.`);
+    }
+    id = r.id;
+  } else {
+    id = await turnos.reservar(db, eid, {
+      prof, servicio, fecha: d.fecha, hora: d.hora, zona: emp.zonaHoraria,
+      cliente: tel, sinMargen: true, origen: "panel",
+    });
+  }
   if (!id) {
     throw fallo("failed-precondition",
         "Ese horario ya no está libre. Elegí otro.");
@@ -90,7 +111,8 @@ const crearTurno = async (db, uid, d) => {
   const ms = DateTime.fromISO(`${d.fecha}T${d.hora}`,
       {zone: emp.zonaHoraria}).toMillis();
   const aviso = await avisar(db, eid, emp, tel,
-      `Agendamos un ${sujeto(emp)} para vos: ${servicio.nombre} con ` +
+      `Agendamos un ${sobre ? "sobreturno" : sujeto(emp)} para vos: ` +
+      `${servicio.nombre} con ` +
       `${prof.nombre}, ${cuando(emp, ms)}.`, d.avisar);
   return {turnoId: id, aviso};
 };

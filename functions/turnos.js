@@ -95,6 +95,45 @@ const reservar = async (db, eid, d) => {
   });
 };
 
+// Sobreturno: el personal encima un turno sobre otro a proposito (por ejemplo
+// una urgencia). No exige que el horario este libre, pero respeta los bloqueos
+// de agenda, no admite horarios que ya pasaron y tiene un tope por dia para
+// que no se use como forma de saltarse la agenda. Devuelve {id} o {error}
+// con "bloqueado", "pasado" o "limite".
+const MAX_SOBRETURNOS_DIA = 3;
+const reservarSobreturno = async (db, eid, d) => {
+  const bloqueos = await cargarBloqueos(db, eid);
+  if (bloqueado(bloqueos, d.prof.id, d.fecha)) return {error: "bloqueado"};
+  const ini = aFecha(d.fecha, d.hora, d.zona).toMillis();
+  const fin = ini + d.servicio.duracionMin * 60000;
+  if (fin <= Date.now()) return {error: "pasado"};
+  const ref = db.collection(`empresas/${eid}/turnos`).doc();
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(turnosDelDia(db, eid, d.prof.id, d.fecha));
+    const hay = snap.docs.map((x) => x.data())
+        .filter((t) => ACTIVOS.includes(t.estado) && t.sobreturno === true);
+    if (hay.length >= MAX_SOBRETURNOS_DIA) return {error: "limite"};
+    tx.set(ref, {
+      profesionalId: d.prof.id,
+      profesionalNombre: d.prof.nombre,
+      servicioId: d.servicio.id,
+      servicioNombre: d.servicio.nombre,
+      precio: d.servicio.precio ?? 0,
+      origen: d.origen || "panel",
+      sobreturno: true,
+      clienteId: d.cliente,
+      claveDia: `${d.prof.id}_${d.fecha}`,
+      inicio: Timestamp.fromMillis(ini),
+      fin: Timestamp.fromMillis(fin),
+      estado: "reservado",
+      recordatorioEnviado: false,
+      creadoAt: FieldValue.serverTimestamp(),
+    });
+    return {id: ref.id};
+  });
+};
+
 // Mueve un turno existente a otro dia, hora o profesional. Devuelve false si
 // el horario ya no esta libre.
 const reprogramar = async (db, eid, turnoId, d) => {
@@ -125,5 +164,6 @@ const reprogramar = async (db, eid, turnoId, d) => {
 };
 
 module.exports = {
-  slotsDelDia, diasConTurnos, reservar, reprogramar, cargarBloqueos, bloqueado,
+  slotsDelDia, diasConTurnos, reservar, reservarSobreturno, reprogramar,
+  cargarBloqueos, bloqueado, MAX_SOBRETURNOS_DIA,
 };

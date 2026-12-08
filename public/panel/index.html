@@ -311,6 +311,7 @@
       background: var(--ambar-suave); color: #6b4a0c; border: 1px solid #ecd49a;
       border-left: 4px solid var(--ambar); border-radius: 6px; font-size: .8rem; font-weight: 400; line-height: 1.2;
     }
+    .cal-turno.sobre { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
     .cal-turno:hover { filter: brightness(.97); background: var(--ambar-suave); border-color: #ecd49a; border-left-color: var(--ambar); }
     .cal-l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cal-ini { display: inline-block; font-style: normal; font-size: .65rem; font-weight: 700; color: #fff;
@@ -1144,8 +1145,15 @@
         value: turno ? claveDia(turno.inicio) : iso(new Date())});
       const horas = h("div", {class: "horas"});
       const avisar = h("input", {type: "checkbox", checked: true});
+      // Sobreturno: encima el turno sobre otro, a la hora exacta que se escriba.
+      const sobre = h("input", {type: "checkbox"});
+      const horaLibre = h("input", {type: "time", step: 300});
+      const filaHoraLibre = h("label", {style: "display:none"},
+          "Hora del sobreturno", horaLibre);
       const repetir = h("input", {type: "checkbox"});
       const hasta = h("input", {type: "date"});
+      const filaRepetir = h("label", {class: "chk"}, repetir,
+          "Repetir todas las semanas (turno fijo)");
       const filaHasta = h("label", {style: "display:none"},
           "Repetir hasta (opcional, si no, sigue hasta que lo termines)", hasta);
       repetir.addEventListener("change", () => {
@@ -1165,6 +1173,7 @@
           h("option", {value: p.id, selected: p.id === prev}, p.nombre)));
       };
       const cargarHoras = async () => {
+        if (sobre.checked) return;
         hora = null;
         guardar.disabled = true;
         err.textContent = "";
@@ -1194,6 +1203,22 @@
           if (mio === n) horas.replaceChildren(h("span", {class: "error"}, e.message));
         }
       };
+      const alternarSobre = () => {
+        const si = sobre.checked;
+        horas.parentElement.style.display = si ? "none" : "";
+        filaHoraLibre.style.display = si ? "" : "none";
+        filaRepetir.style.display = si ? "none" : "";
+        if (si) repetir.checked = false;
+        filaHasta.style.display = "none";
+        hora = si ? (horaLibre.value || null) : null;
+        guardar.disabled = !hora;
+        if (!si) cargarHoras();
+      };
+      sobre.addEventListener("change", alternarSobre);
+      horaLibre.addEventListener("input", () => {
+        hora = horaLibre.value || null;
+        guardar.disabled = !hora;
+      });
       selServ.addEventListener("change", () => {
         cargarProfes();
         cargarHoras();
@@ -1212,11 +1237,11 @@
           };
           const nuevo = {
             ...base, servicioId: selServ.value, telefono: tel.value,
-            nombre: nombre.value,
+            nombre: nombre.value, sobreturno: sobre.checked,
           };
           const r = turno ?
             await llamar("reprogramarTurno", {...base, turnoId: turno.id}) :
-            repetir.checked ?
+            repetir.checked && !sobre.checked ?
               await llamar("crearSerie", {...nuevo, hasta: hasta.value || null}) :
               await llamar("crearTurno", nuevo);
           cacheClientes.clear();
@@ -1240,12 +1265,11 @@
           ]),
           h("label", {}, cap(et().profesional.s), selProf),
           h("label", {}, "Fecha", fecha),
+          ...(turno ? [] : [h("label", {class: "chk"}, sobre,
+              "Sobreturno: encimar sobre otro turno")]),
+          filaHoraLibre,
           h("div", {}, h("small", {class: "nota"}, "Horario"), horas),
-          ...(turno ? [] : [
-            h("label", {class: "chk"}, repetir,
-                "Repetir todas las semanas (turno fijo)"),
-            filaHasta,
-          ]),
+          ...(turno ? [] : [filaRepetir, filaHasta]),
           h("label", {class: "chk"}, avisar,
               `Avisar a ${et().cliente.s} por WhatsApp`),
           err,
@@ -3231,7 +3255,7 @@
                     h("div", {class: "cal-ahora",
                       style: `top:${(minAhora - h0 * 60) / 60 * PX_HORA}px`}) : [],
                   delDia.map((f) => h("button", {
-                    class: `cal-turno ${f.t.estado}`,
+                    class: `cal-turno ${f.t.estado}${f.t.sobreturno ? " sobre" : ""}`,
                     style: `top:${(f.ini - h0 * 60) / 60 * PX_HORA}px;` +
                       `height:${(f.fin - f.ini) / 60 * PX_HORA - 2}px;` +
                       `left:${f.carril / f.carriles * 100}%;` +
@@ -3247,7 +3271,8 @@
                       style: `background:${distintivo[f.t.profesionalId].color}`},
                     distintivo[f.t.profesionalId].ini) : [],
                   ` ${nombreOTel(f.nombre, f.t.clienteId)}`),
-                  h("small", {}, f.t.servicioNombre)))));
+                  h("small", {}, f.t.sobreturno ? `Sobreturno · ${f.t.servicioNombre}` :
+                    f.t.servicioNombre)))));
         });
         grilla.replaceChildren(
             h("div", {class: "cal-eje"}, h("div", {class: "cal-cab"}), horas),
@@ -3277,7 +3302,8 @@
                 h("span", {class: `badge est-${t.estado}`},
                     ETIQUETA[t.estado] || t.estado)),
             h("p", {}, `${fmtFechaHora(t.inicio)} a ${hora(t.fin)} · ` +
-              `${t.servicioNombre} · ${t.profesionalNombre}`),
+              `${t.servicioNombre} · ${t.profesionalNombre}` +
+              (t.sobreturno ? " · sobreturno" : "")),
             cobertura,
             h("div", {class: "acciones"},
                 (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
