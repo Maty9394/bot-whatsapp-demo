@@ -3165,9 +3165,13 @@
                       `height:${(f.fin - f.ini) / 60 * PX_HORA - 2}px;` +
                       `left:${f.carril / f.carriles * 100}%;` +
                       `width:${100 / f.carriles}%`,
+                    title: `${hora(f.t.inicio)} · ${nombreOTel(f.nombre, f.t.clienteId)} · ` +
+                      `${f.t.servicioNombre} · ${f.t.profesionalNombre}`,
                     onclick: () => abrirDetalle(f.t, f.nombre),
                   }, h("b", {}, hora(f.t.inicio)), ` ${nombreOTel(f.nombre, f.t.clienteId)}`,
-                  h("small", {}, f.t.servicioNombre)))));
+                  // Con todos los profesionales a la vista, se indica de quién es cada turno.
+                  h("small", {}, prof === "" ?
+                    `${f.t.profesionalNombre} · ${f.t.servicioNombre}` : f.t.servicioNombre)))));
         });
         grilla.replaceChildren(
             h("div", {class: "cal-eje"}, h("div", {class: "cal-cab"}), horas),
