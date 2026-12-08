@@ -16,6 +16,7 @@ const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
 const series = require("./series");
+const cobros = require("./cobros");
 
 initializeApp();
 const db = getFirestore();
@@ -188,6 +189,8 @@ exports.reprogramarTurno = delPanel(panel.reprogramarTurno);
 exports.cancelarTurno = delPanel(panel.cancelarTurno);
 exports.crearSerie = delPanel(series.crearSerie);
 exports.cancelarSerie = delPanel(series.cancelarSerie);
+exports.registrarPago = delPanel(cobros.registrarPago);
+exports.resumenGestion = delPanel(cobros.resumenGestion);
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {

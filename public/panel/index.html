@@ -96,6 +96,12 @@
     nav button.activo { color: var(--marca); border-bottom-color: var(--marca); }
 
     /* Agenda: una linea de tiempo por dia */
+    .tabla-wrap { overflow-x: auto; margin-bottom: 18px; }
+    .tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    .tabla th, .tabla td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #e6e9ee; white-space: nowrap; }
+    .tabla th:first-child, .tabla td:first-child { text-align: left; }
+    .tabla th { color: var(--tenue); font-weight: 600; font-size: .82rem; }
+    .tabla tfoot td { font-weight: 650; border-bottom: none; }
     .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
     .barra input[type=date] { font-weight: 550; }
     .agenda { position: relative; padding-left: 22px; }
@@ -599,6 +605,7 @@
       profesionales: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0",
       asistente: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+      gestion: "M4 20V10M10 20V4M16 20v-7M22 20H2",
     };
     const icono = (id) => {
       const el = h("span", {class: "ico"});
@@ -1228,6 +1235,48 @@
       }
     };
 
+    const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
+
+    // Anota el cobro de un turno (monto y cómo se pagó).
+    const cobrarTurno = (t, alListo = () => {}) => {
+      const monto = h("input", {type: "number", min: 0, step: 500, value: t.precio || 0});
+      const medio = h("select", {}, ["efectivo", "transferencia", "tarjeta",
+        "obra social", "otro"].map((m) => h("option", {value: m}, cap(m))));
+      const err = h("p", {role: "alert"});
+      const ok = h("button", {}, "Registrar cobro");
+      let cerrar = () => {};
+      ok.addEventListener("click", async () => {
+        ok.disabled = true;
+        try {
+          await llamar("registrarPago", {
+            turnoId: t.id, monto: Number(monto.value), medio: medio.value,
+          });
+          cerrar();
+          toast("Cobro registrado ✓");
+          alListo();
+        } catch (e) {
+          aviso(err, e.message || "No se pudo registrar.");
+          ok.disabled = false;
+        }
+      });
+      cerrar = modal("Registrar cobro",
+          h("p", {class: "nota"}, `${t.servicioNombre || ""} · ${t.profesionalNombre || ""}`),
+          h("label", {}, "Monto cobrado ($)", monto),
+          h("label", {}, "Cómo se pagó", medio),
+          err,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
+    };
+    const deshacerCobro = async (t) => {
+      if (!confirm(`¿Deshacer el cobro de ${pesos(t.pagoMonto)}?`)) return;
+      try {
+        await llamar("registrarPago", {turnoId: t.id, deshacer: true});
+        toast("Cobro deshecho.");
+      } catch (e) {
+        alert("No se pudo deshacer: " + e.message);
+      }
+    };
+
     const tarjetaTurno = (t, nombre) => h("div", {class: `turno ${t.estado}`},
         h("div", {class: "hora"}, hora(t.inicio),
             h("small", {}, `hasta ${hora(t.fin)}`)),
@@ -1245,7 +1294,12 @@
               }, texto)),
             ["reservado", "confirmado"].includes(t.estado) ?
               h("button", {class: "sec",
-                onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : []));
+                onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : [],
+            ["reservado", "confirmado", "asistio"].includes(t.estado) ?
+              (t.pagado ?
+                h("button", {class: "sec", title: "Deshacer el cobro",
+                  onclick: () => deshacerCobro(t)}, `Cobrado ${pesos(t.pagoMonto)} ✓`) :
+                h("button", {class: "sec", onclick: () => cobrarTurno(t)}, "Cobrar")) : []));
 
     const DIAS_SEM = ["", "lunes", "martes", "miércoles", "jueves", "viernes",
       "sábados", "domingos"];
@@ -1462,12 +1516,30 @@
         };
       });
       const msg = h("p", {role: "status"});
+      const liqTipo = h("select", {}, [
+        ["", "Sin definir"],
+        ["porcentaje", "Se lleva un porcentaje de lo cobrado"],
+        ["alquiler", "Paga un alquiler fijo por mes"],
+      ].map(([v, n]) => h("option", {value: v, selected: v === (p.liquidacion?.tipo || "")}, n)));
+      const liqValor = h("input", {type: "number", min: 0, step: 1,
+        value: p.liquidacion?.valor ?? ""});
+      const liqEtiqueta = h("span", {});
+      const ajustarLiq = () => {
+        liqValor.style.display = liqTipo.value ? "" : "none";
+        liqEtiqueta.textContent = liqTipo.value === "porcentaje" ?
+          "% que se lleva" : "Alquiler por mes ($)";
+      };
+      liqTipo.addEventListener("change", ajustarLiq);
+      ajustarLiq();
 
       return h("div", {class: "card prof"},
           h("div", {class: "dos"},
               h("label", {}, "Nombre", nombre),
               h("label", {}, "Especialidad o rol", esp)),
           h("label", {class: "chk"}, activo, "Activo (aparece para reservar)"),
+          h("div", {class: "dos"},
+              h("label", {}, "Cómo se liquida", liqTipo),
+              h("label", {}, liqEtiqueta, liqValor)),
           h("div", {},
               h("strong", {}, `${cap(et().servicio.p)} que realiza`),
               h("div", {class: "servs"},
@@ -1491,11 +1563,23 @@
                   horarios.push({dia: x.n, desde: x.desde.value, hasta: x.hasta.value});
                 }
                 if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                let liquidacion = null;
+                if (liqTipo.value) {
+                  const v = Number(liqValor.value);
+                  const tope = liqTipo.value === "porcentaje" ? 100 : 100000000;
+                  if (liqValor.value === "" || !(v >= 0 && v <= tope)) {
+                    return aviso(msg, liqTipo.value === "porcentaje" ?
+                      "El porcentaje tiene que estar entre 0 y 100." :
+                      "Revisá el monto del alquiler.");
+                  }
+                  liquidacion = {tipo: liqTipo.value, valor: v};
+                }
                 try {
                   await updateDoc(d.ref, {
                     nombre: nombre.value.trim(),
                     especialidad: esp.value.trim(),
                     activo: activo.checked,
+                    liquidacion,
                     serviciosIds: servs.filter((s) => s.chk.checked).map((s) => s.id),
                     horarios,
                   });
@@ -1539,6 +1623,76 @@
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
+    };
+
+    /* ---------- Gestión: cobros y liquidación ---------- */
+    const vistaGestion = (el) => {
+      const hoyMes = new Date();
+      const mes = h("input", {type: "month",
+        value: `${hoyMes.getFullYear()}-${String(hoyMes.getMonth() + 1).padStart(2, "0")}`});
+      const cuerpo = h("div", {});
+      const stat = (valor, texto, tono = "") => h("div", {class: `stat ${tono}`},
+          h("b", {}, valor), h("span", {}, texto));
+      const celda = (n) => h("td", {}, n === null ? "—" : pesos(n));
+
+      const cargar = async () => {
+        if (!mes.value) return;
+        cuerpo.replaceChildren(h("p", {class: "nota"}, "Calculando…"));
+        try {
+          const r = await llamar("resumenGestion", {mes: mes.value});
+          const T = r.totales;
+          cuerpo.replaceChildren(
+              h("div", {class: "stats"},
+                  stat(String(T.sesiones), `${cap(et().turno.p)} realizad${et().turno.f ? "a" : "o"}s`, "tono-marca"),
+                  stat(pesos(T.facturado), "Facturado (lo realizado)"),
+                  stat(pesos(T.cobrado), "Cobrado", "tono-verde"),
+                  stat(pesos(T.pendiente), "Realizado y sin cobrar", T.pendiente ? "tono-ambar" : "")),
+              h("div", {class: "card"},
+                  h("h2", {}, `Liquidación por ${et().profesional.s}`),
+                  h("div", {class: "tabla-wrap"}, h("table", {class: "tabla"},
+                      h("thead", {}, h("tr", {},
+                          ["", cap(et().turno.p), "Facturado", "Cobrado", "Sin cobrar",
+                            `Para ${et().profesional.s}`, "Para el consultorio"]
+                              .map((x) => h("th", {}, x)))),
+                      h("tbody", {}, r.filas.map((f) => h("tr", {},
+                          h("td", {}, f.nombre,
+                              f.liquidacion ? h("small", {style: "display:block;color:var(--tenue)"},
+                                  f.liquidacion.tipo === "porcentaje" ?
+                                    `Se lleva el ${f.liquidacion.valor}%` :
+                                    `Alquiler ${pesos(f.liquidacion.valor)}`) :
+                                h("small", {style: "display:block;color:var(--tenue)"},
+                                    "Sin definir (se carga en la ficha)")),
+                          h("td", {}, String(f.sesiones)), celda(f.facturado),
+                          celda(f.cobrado), celda(f.pendiente),
+                          celda(f.alProfesional), celda(f.alConsultorio)))),
+                      h("tfoot", {}, h("tr", {},
+                          h("td", {}, "Total"), h("td", {}, String(T.sesiones)),
+                          celda(T.facturado), celda(T.cobrado), celda(T.pendiente),
+                          celda(T.alProfesional), celda(T.alConsultorio))))),
+                  h("p", {class: "nota"},
+                      "Se cuenta como realizado lo marcado “Asistió”. Lo cobrado incluye " +
+                      "anticipos de turnos que todavía no se hicieron. El consultorio queda con " +
+                      "lo que no se lleva el profesional (porcentaje) o con el alquiler fijo.")),
+              h("div", {class: "card", style: "margin-top:18px"},
+                  h("h2", {}, "Realizado y sin cobrar"),
+                  ...(r.pendientes.length ? r.pendientes.map((p) =>
+                    h("div", {class: "mini"},
+                        h("span", {class: "hf"}, new Date(p.inicio).toLocaleDateString("es-AR",
+                            {day: "2-digit", month: "2-digit"})),
+                        h("div", {}, p.cliente,
+                            h("small", {}, `${p.servicio} · ${p.profesional} · ${pesos(p.precio)}`)),
+                        h("button", {class: "sec", onclick: () =>
+                          cobrarTurno({id: p.turnoId, precio: p.precio, servicioNombre: p.servicio,
+                            profesionalNombre: p.profesional}, cargar)}, "Cobrar"))) :
+                    [h("p", {class: "nota"}, "No hay nada pendiente de cobro en este mes. 🎉")])));
+        } catch (e) {
+          cuerpo.replaceChildren(h("p", {class: "error"}, "No se pudo calcular: " + e.message));
+        }
+      };
+      mes.addEventListener("change", cargar);
+      el.replaceChildren(
+          h("div", {class: "barra"}, h("label", {}, "Mes ", mes)), cuerpo);
+      cargar();
     };
 
     /* ---------- Obras sociales ---------- */
@@ -2734,6 +2888,7 @@
         ["calendario", "Calendario", vistaCalendario],
         ["chats", "Chats", vistaChats],
         ["clientes", cap(et().cliente.p), vistaClientes],
+        ["gestion", "Gestión", vistaGestion],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];
