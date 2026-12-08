@@ -19,6 +19,7 @@ const series = require("./series");
 const cobros = require("./cobros");
 const estadisticas = require("./estadisticas");
 const equipo = require("./equipo");
+const reservaWeb = require("./reservaWeb");
 const simulador = require("./simulador");
 
 initializeApp();
@@ -197,6 +198,22 @@ exports.venderPack = delPanel(cobros.venderPack);
 exports.anularPack = delPanel(cobros.anularPack);
 exports.resumenGestion = delPanel(cobros.resumenGestion);
 exports.estadisticas = delPanel(estadisticas.estadisticas);
+
+// Reserva de turnos por web: funciones publicas (sin sesion) de la pagina
+// /reservar. Solo responden si la empresa activo la reserva por web.
+const publica = (fn, secretos = []) => onCall({secrets: secretos, cors: true},
+    async (req) => {
+      try {
+        return await fn(db, req.data || {});
+      } catch (e) {
+        if (e.code && e.http) throw new HttpsError(e.http, e.message);
+        logger.error("Error en la reserva web", {message: e.message});
+        throw new HttpsError("internal", "No se pudo completar la acción.");
+      }
+    });
+exports.webInfo = publica(reservaWeb.info);
+exports.webHorarios = publica(reservaWeb.horarios);
+exports.webReservar = publica(reservaWeb.reservar, [TOKEN]);
 
 // Equipo de la empresa (solo el administrador): alta, cambio de rol y baja.
 const delEquipo = (fn) => onCall(async (req) => {

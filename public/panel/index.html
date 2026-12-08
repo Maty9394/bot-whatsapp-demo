@@ -878,6 +878,24 @@
           aviso(msg, "No se pudo guardar: " + err.message);
         }
       }}, "Guardar recontacto");
+      const webOn = h("input", {type: "checkbox", checked: e.reservaWeb === true});
+      const linkWeb = `${location.origin}/reservar/?c=${d.id}`;
+      const guardarWeb = h("button", {class: "sec", onclick: async () => {
+        try {
+          await updateDoc(d.ref, {reservaWeb: webOn.checked});
+          aviso(msg, webOn.checked ? "Reserva por web activada ✓" : "Reserva por web apagada ✓", true);
+        } catch (err) {
+          aviso(msg, "No se pudo guardar: " + err.message);
+        }
+      }}, "Guardar reserva web");
+      const copiarWeb = h("button", {class: "sec", onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(linkWeb);
+          aviso(msg, "Link copiado ✓", true);
+        } catch (err) {
+          aviso(msg, linkWeb);
+        }
+      }}, "Copiar link");
       const mesZona = new Date().toLocaleDateString("en-CA",
           {timeZone: e.zonaHoraria || "America/Argentina/Buenos_Aires"}).slice(0, 7);
       getDoc(doc(db, `empresas/${d.id}/iaUso/${mesZona}`)).then((u) => {
@@ -931,6 +949,10 @@
               h("label", {class: "chk"}, recOn,
                   "Recontacto automático (avisar para volver a sacar turno)"),
               guardarRec),
+          h("div", {class: "marca-form"},
+              h("label", {class: "chk"}, webOn,
+                  "Reserva de turnos por web (página pública para sus clientes)"),
+              guardarWeb, copiarWeb),
           h("div", {class: "marca-form"},
               h("label", {}, "Logo (link de imagen)", logo),
               guardarMarca),
