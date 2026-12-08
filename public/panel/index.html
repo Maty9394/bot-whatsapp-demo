@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Panel de gestión</title>
+  <title>Nexum Salud</title>
   <style>
     :root {
       --fondo: #eef1f4; --papel: #fff; --tinta: #16222e; --tenue: #5d6b7a;
@@ -552,6 +552,10 @@
     let irA = () => {}; // navega a una solapa del panel de la empresa
     const cacheClientes = new Map();
 
+    // Nombre del producto: se cambia solo acá.
+    const MARCA = "Nexum Salud";
+    const BAJADA = "Turnos, pacientes, cobros y WhatsApp en un solo lugar.";
+
     // Vocabulario del rubro (guardado en la empresa al darla de alta).
     const ETIQ_DEF = {
       turno: {s: "turno", p: "turnos"},
@@ -700,8 +704,8 @@
         m.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONOS.chats}"/></svg>`;
         return m;
       })(),
-      h("h1", {}, "Panel de gestión"),
-      h("p", {class: "nota", style: "margin:0"}, "Ingresá con tu cuenta para ver tus turnos y chats."),
+      h("h1", {}, MARCA),
+      h("p", {class: "nota", style: "margin:0"}, BAJADA),
       email, pass, h("button", {type: "submit"}, "Ingresar"), olvido, error);
       $app.append(form);
     };
@@ -3018,7 +3022,7 @@
           h("aside", {class: "lateral"},
               h("div", {class: "marca"}, logoEmpresa(),
                   h("div", {}, h("strong", {}, emp.nombre),
-                      h("small", {}, "Panel de gestión"))),
+                      h("small", {}, MARCA))),
               nav,
               h("div", {class: "pie-lat"}, avisosNav,
                   esSuper ? h("button", {onclick: () => vistaSuper()},
