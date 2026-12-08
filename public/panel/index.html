@@ -552,6 +552,7 @@
     };
     const RUBROS = {
       consultorio: ["Consultorio / salud", true],
+      saludmental: ["Psicología / fonoaudiología / terapias", true],
       peluqueria: ["Peluquería / estética", false],
       gimnasio: ["Gimnasio / entrenamiento", false],
       otro: ["Otro", false],
@@ -699,6 +700,8 @@
     const ETIQ_RUBRO = {
       consultorio: {turno: P("turno", "turnos"), profesional: P("profesional", "profesionales"),
         servicio: P("práctica", "prácticas", true), cliente: P("paciente", "pacientes")},
+      saludmental: {turno: P("sesión", "sesiones", true), profesional: P("profesional", "profesionales"),
+        servicio: P("terapia", "terapias", true), cliente: P("paciente", "pacientes")},
       peluqueria: {turno: P("turno", "turnos"), profesional: P("peluquero", "peluqueros"),
         servicio: P("servicio", "servicios"), cliente: P("cliente", "clientes")},
       gimnasio: {turno: P("clase", "clases", true), profesional: P("entrenador", "entrenadores"),

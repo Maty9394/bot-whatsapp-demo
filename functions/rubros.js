@@ -21,6 +21,23 @@ const RUBROS = {
       profesional: ["Profesional de ejemplo", "General"],
     },
   },
+  saludmental: {
+    nombre: "Psicología / fonoaudiología / terapias",
+    etiquetas: {
+      turno: palabra("sesión", "sesiones", true),
+      profesional: palabra("profesional", "profesionales"),
+      servicio: palabra("terapia", "terapias", true),
+      cliente: palabra("paciente", "pacientes"),
+    },
+    obrasSociales: true,
+    ejemplos: {
+      servicios: [
+        ["entrevista", "Primera entrevista", 60, 25000],
+        ["sesion", "Sesión individual", 45, 22000],
+      ],
+      profesional: ["Profesional de ejemplo", "Psicología"],
+    },
+  },
   peluqueria: {
     nombre: "Peluquería / estética",
     etiquetas: {
