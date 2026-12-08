@@ -5,18 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Nexum Salud</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <style>
     :root {
-      --fondo: #eef1f4; --papel: #fff; --tinta: #16222e; --tenue: #5d6b7a;
-      --linea: #d9dfe6; --marca: #0a6b50; --marca-osc: #07543e;
-      --marca-suave: #e3f2ec; --ambar: #b7791f; --ambar-suave: #fdf3dc;
-      --rojo: #b42318; --rojo-suave: #fdecea; --azul: #2457a6;
-      --radio: 10px;
+      --fondo: #f8f9fa; --papel: #fff; --tinta: #1a1a2e; --tenue: #6c757d;
+      --linea: #dee2e6; --marca: #2d6a4f; --marca-osc: #1b4332;
+      --marca-suave: #e6f2ec; --ambar: #d4a017; --ambar-suave: #fbf3d9;
+      --rojo: #b42318; --rojo-suave: #fdecea; --azul: #457b9d;
+      --radio: 10px; --oscuro: #1f2329;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; background: var(--fondo); color: var(--tinta);
-      font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui,
+      font: 16px/1.45 "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui,
         -apple-system, Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
@@ -412,11 +415,11 @@
     :root {
       --marca-osc: color-mix(in srgb, var(--marca) 76%, #000);
       --marca-suave: color-mix(in srgb, var(--marca) 11%, #fff);
-      --sombra: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 18px rgba(16, 24, 40, .05);
+      --sombra: 0 1px 2px rgba(26, 26, 46, .04);
     }
-    body { background: #f3f5f9; }
+    body { background: var(--fondo); }
     .card, .fila, .turno, .stat, .chats { box-shadow: var(--sombra); }
-    .card, .fila, .turno { border-radius: 14px; }
+    .card, .fila, .turno { border-radius: 12px; }
     #app.shell { max-width: none; padding: 0; display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
     .lateral {
       position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
@@ -470,8 +473,9 @@
     .marca-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
     .marca-form label { flex: 1 1 180px; display: grid; gap: 4px; font-size: .84rem; color: var(--tenue); font-weight: 500; }
     .marca-form input[type=color] { padding: 2px; height: 40px; width: 64px; }
-    .login-marca { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px; background: var(--marca); color: #fff; margin-bottom: 6px; }
-    .login-marca svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .login-marca { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 15px; background: var(--oscuro); margin-bottom: 6px; box-shadow: 0 8px 20px rgba(31, 35, 41, .25); }
+    .login-marca svg { width: 37px; height: 31px; }
+    .login h1 { letter-spacing: .02em; }
     body:has(.login) { background: linear-gradient(150deg, var(--marca) 0%, var(--marca-osc) 100%); min-height: 100vh; }
     @media (max-width: 900px) {
       #app.shell { grid-template-columns: minmax(0, 1fr); }
@@ -551,6 +555,9 @@
     let unsub = null;
     let irA = () => {}; // navega a una solapa del panel de la empresa
     const cacheClientes = new Map();
+
+    // Isotipo de Nexum (mismo dibujo que la app).
+    const LOGO_NEXUM = `<svg viewBox="19.5 7 250 210" fill="#fff"><path d="M66 44h45v44h-45zM66 95h19v30h-19zM90 95h21v30h-21zM85 130V151C84.02 150.68 82.83 152 82.5 152H66V130ZM111 130V150.5L109.5 152H93.5C92.96 152 91.27 150.46 90 151V130ZM85 156V180L66 179V156ZM90 156h21v23h-21zM162 88H116V47ZM116 98L168 142.99C157.93 142.62 143.36 145.97 133.71 143.79C132.26 143.46 116 129.68 116 128.5V98ZM172 139L121 94H168.5C168.75 94 172 97.25 172 97.5V139ZM173 148V177C170.75 176.66 168.31 174.4 166.53 172.97C159.38 167.26 147.46 157.5 141.47 151.03C140.55 150.04 139.65 149.62 140 148ZM178 44h20v22h-20zM203 44h20v22h-20zM198 70V91C195.5 92.03 178 92.53 178 91V70ZM223 70V90.5L221.5 92H203V70ZM178 96h20v47h-20zM223 96V143C220.79 143.86 203 144.38 203 143V96ZM223 148V179H178V149.5L179.5 148Z"/></svg>`;
 
     // Nombre del producto: se cambia solo acá.
     const MARCA = "Nexum Salud";
@@ -701,7 +708,7 @@
       },
       (() => {
         const m = h("div", {class: "login-marca", "aria-hidden": "true"});
-        m.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONOS.chats}"/></svg>`;
+        m.innerHTML = LOGO_NEXUM;
         return m;
       })(),
       h("h1", {}, MARCA),
