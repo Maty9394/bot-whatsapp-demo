@@ -15,6 +15,9 @@ const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
+const series = require("./series");
+const cobros = require("./cobros");
+const simulador = require("./simulador");
 
 initializeApp();
 const db = getFirestore();
@@ -111,6 +114,15 @@ exports.recontactos = onSchedule({
   logger.info("Recontactos enviados", {n});
 });
 
+// Una vez por dia crea los turnos fijos de las proximas semanas.
+exports.renovarSeries = onSchedule({
+  schedule: "every day 03:00",
+  timeZone: "America/Argentina/Buenos_Aires",
+}, async () => {
+  const n = await series.renovarSeries(db);
+  logger.info("Turnos fijos creados", {n});
+});
+
 // Alta de una empresa nueva. Solo la puede usar el superadmin.
 exports.crearEmpresa = onCall(async (req) => {
   const uid = req.auth?.uid;
@@ -176,6 +188,10 @@ exports.horariosLibres = delPanel(panel.horariosLibres);
 exports.crearTurno = delPanel(panel.crearTurno);
 exports.reprogramarTurno = delPanel(panel.reprogramarTurno);
 exports.cancelarTurno = delPanel(panel.cancelarTurno);
+exports.crearSerie = delPanel(series.crearSerie);
+exports.cancelarSerie = delPanel(series.cancelarSerie);
+exports.registrarPago = delPanel(cobros.registrarPago);
+exports.resumenGestion = delPanel(cobros.resumenGestion);
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
@@ -189,3 +205,20 @@ exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
     throw new HttpsError("internal", "No se pudo probar el asistente.");
   }
 });
+
+// Chat de prueba del bot (solapa Probar bot): corre el flujo real sin enviar
+// nada por WhatsApp. Usa la IA si la empresa la tiene activa.
+const delSimulador = (fn) => onCall({secrets: [CLAVE_IA]}, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await fn(db, uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error en el simulador", {message: e.message});
+    throw new HttpsError("internal", "No se pudo completar la prueba.");
+  }
+});
+
+exports.simularBot = delSimulador(simulador.simular);
+exports.reiniciarSimulacion = delSimulador(simulador.reiniciar);

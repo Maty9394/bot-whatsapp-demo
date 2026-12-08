@@ -1,5 +1,6 @@
 const logger = require("firebase-functions/logger");
 const {defineSecret} = require("firebase-functions/params");
+const simulacion = require("./simulacion");
 
 const TOKEN = defineSecret("WA_TOKEN");
 const GRAPH = "https://graph.facebook.com/v25.0";
@@ -11,6 +12,14 @@ const registrar = (fn) => {
 };
 
 const enviar = async (phoneId, to, payload, resumen = "", sinRegistro) => {
+  // Chat de prueba del panel: no se envia nada, los mensajes se devuelven.
+  const sim = simulacion.almacen.getStore();
+  if (sim) {
+    sim.salida.push(simulacion.describir(payload));
+    return true;
+  }
+  // Avisos automaticos a un cliente de prueba: se descartan.
+  if (simulacion.esSimulado(to)) return true;
   const r = await fetch(`${GRAPH}/${phoneId}/messages`, {
     method: "POST",
     headers: {

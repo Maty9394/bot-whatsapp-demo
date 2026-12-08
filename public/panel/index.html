@@ -96,6 +96,15 @@
     nav button.activo { color: var(--marca); border-bottom-color: var(--marca); }
 
     /* Agenda: una linea de tiempo por dia */
+    .opciones-sim { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+    .opciones-sim button { font-size: .86rem; padding: 5px 10px; }
+    .opciones-sim.vieja { opacity: .45; pointer-events: none; }
+    .tabla-wrap { overflow-x: auto; margin-bottom: 18px; }
+    .tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    .tabla th, .tabla td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #e6e9ee; white-space: nowrap; }
+    .tabla th:first-child, .tabla td:first-child { text-align: left; }
+    .tabla th { color: var(--tenue); font-weight: 600; font-size: .82rem; }
+    .tabla tfoot td { font-weight: 650; border-bottom: none; }
     .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
     .barra input[type=date] { font-weight: 550; }
     .agenda { position: relative; padding-left: 22px; }
@@ -552,6 +561,7 @@
     };
     const RUBROS = {
       consultorio: ["Consultorio / salud", true],
+      saludmental: ["Psicología / fonoaudiología / terapias", true],
       peluqueria: ["Peluquería / estética", false],
       gimnasio: ["Gimnasio / entrenamiento", false],
       otro: ["Otro", false],
@@ -598,6 +608,8 @@
       profesionales: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0",
       asistente: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+      gestion: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+      probar: "M6 4l14 8-14 8z",
     };
     const icono = (id) => {
       const el = h("span", {class: "ico"});
@@ -699,6 +711,8 @@
     const ETIQ_RUBRO = {
       consultorio: {turno: P("turno", "turnos"), profesional: P("profesional", "profesionales"),
         servicio: P("práctica", "prácticas", true), cliente: P("paciente", "pacientes")},
+      saludmental: {turno: P("sesión", "sesiones", true), profesional: P("profesional", "profesionales"),
+        servicio: P("terapia", "terapias", true), cliente: P("paciente", "pacientes")},
       peluqueria: {turno: P("turno", "turnos"), profesional: P("peluquero", "peluqueros"),
         servicio: P("servicio", "servicios"), cliente: P("cliente", "clientes")},
       gimnasio: {turno: P("clase", "clases", true), profesional: P("entrenador", "entrenadores"),
@@ -1064,6 +1078,13 @@
         value: turno ? claveDia(turno.inicio) : iso(new Date())});
       const horas = h("div", {class: "horas"});
       const avisar = h("input", {type: "checkbox", checked: true});
+      const repetir = h("input", {type: "checkbox"});
+      const hasta = h("input", {type: "date"});
+      const filaHasta = h("label", {style: "display:none"},
+          "Repetir hasta (opcional, si no, sigue hasta que lo termines)", hasta);
+      repetir.addEventListener("change", () => {
+        filaHasta.style.display = repetir.checked ? "" : "none";
+      });
       const err = h("p", {role: "alert"});
       const guardar = h("button", {disabled: true},
           turno ? "Mover" : `Agendar ${et().turno.s}`);
@@ -1123,15 +1144,21 @@
             profesionalId: selProf.value, fecha: fecha.value, hora,
             avisar: avisar.checked,
           };
+          const nuevo = {
+            ...base, servicioId: selServ.value, telefono: tel.value,
+            nombre: nombre.value,
+          };
           const r = turno ?
             await llamar("reprogramarTurno", {...base, turnoId: turno.id}) :
-            await llamar("crearTurno", {
-              ...base, servicioId: selServ.value, telefono: tel.value,
-              nombre: nombre.value,
-            });
+            repetir.checked ?
+              await llamar("crearSerie", {...nuevo, hasta: hasta.value || null}) :
+              await llamar("crearTurno", nuevo);
           cacheClientes.clear();
           cerrar();
-          alListo(textoAviso(r.aviso));
+          alListo(r.serieId ?
+            `Turno fijo creado: ${r.creadas} ${et().turno.p} agendad${et().turno.f ? "a" : "o"}s. ` +
+            (r.saltadas.length ? `No se pudo en ${r.saltadas.length} fecha(s) (bloqueo u horario ocupado). ` : "") +
+            textoAviso(r.aviso) : textoAviso(r.aviso));
         } catch (e) {
           aviso(err, e.message || "No se pudo guardar.");
           guardar.disabled = false;
@@ -1148,6 +1175,11 @@
           h("label", {}, cap(et().profesional.s), selProf),
           h("label", {}, "Fecha", fecha),
           h("div", {}, h("small", {class: "nota"}, "Horario"), horas),
+          ...(turno ? [] : [
+            h("label", {class: "chk"}, repetir,
+                "Repetir todas las semanas (turno fijo)"),
+            filaHasta,
+          ]),
           h("label", {class: "chk"}, avisar,
               `Avisar a ${et().cliente.s} por WhatsApp`),
           err,
@@ -1207,6 +1239,48 @@
       }
     };
 
+    const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
+
+    // Anota el cobro de un turno (monto y cómo se pagó).
+    const cobrarTurno = (t, alListo = () => {}) => {
+      const monto = h("input", {type: "number", min: 0, step: 500, value: t.precio || 0});
+      const medio = h("select", {}, ["efectivo", "transferencia", "tarjeta",
+        "obra social", "otro"].map((m) => h("option", {value: m}, cap(m))));
+      const err = h("p", {role: "alert"});
+      const ok = h("button", {}, "Registrar cobro");
+      let cerrar = () => {};
+      ok.addEventListener("click", async () => {
+        ok.disabled = true;
+        try {
+          await llamar("registrarPago", {
+            turnoId: t.id, monto: Number(monto.value), medio: medio.value,
+          });
+          cerrar();
+          toast("Cobro registrado ✓");
+          alListo();
+        } catch (e) {
+          aviso(err, e.message || "No se pudo registrar.");
+          ok.disabled = false;
+        }
+      });
+      cerrar = modal("Registrar cobro",
+          h("p", {class: "nota"}, `${t.servicioNombre || ""} · ${t.profesionalNombre || ""}`),
+          h("label", {}, "Monto cobrado ($)", monto),
+          h("label", {}, "Cómo se pagó", medio),
+          err,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
+    };
+    const deshacerCobro = async (t) => {
+      if (!confirm(`¿Deshacer el cobro de ${pesos(t.pagoMonto)}?`)) return;
+      try {
+        await llamar("registrarPago", {turnoId: t.id, deshacer: true});
+        toast("Cobro deshecho.");
+      } catch (e) {
+        alert("No se pudo deshacer: " + e.message);
+      }
+    };
+
     const tarjetaTurno = (t, nombre) => h("div", {class: `turno ${t.estado}`},
         h("div", {class: "hora"}, hora(t.inicio),
             h("small", {}, `hasta ${hora(t.fin)}`)),
@@ -1214,7 +1288,8 @@
             h("strong", {}, nombre),
             h("span", {}, `${t.servicioNombre} · ${t.profesionalNombre}`),
             h("span", {}, `Tel. +${t.clienteId}`)),
-        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado),
+        h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado,
+            t.serieId ? " · fijo" : ""),
         h("div", {class: "acciones"},
             (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
               h("button", {
@@ -1223,7 +1298,52 @@
               }, texto)),
             ["reservado", "confirmado"].includes(t.estado) ?
               h("button", {class: "sec",
-                onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : []));
+                onclick: () => formTurno({turno: t, alListo: toast})}, "Mover") : [],
+            ["reservado", "confirmado", "asistio"].includes(t.estado) ?
+              (t.pagado ?
+                h("button", {class: "sec", title: "Deshacer el cobro",
+                  onclick: () => deshacerCobro(t)}, `Cobrado ${pesos(t.pagoMonto)} ✓`) :
+                h("button", {class: "sec", onclick: () => cobrarTurno(t)}, "Cobrar")) : []));
+
+    const DIAS_SEM = ["", "lunes", "martes", "miércoles", "jueves", "viernes",
+      "sábados", "domingos"];
+    const verSeries = async () => {
+      const lista = h("div", {class: "agenda"});
+      let cerrar = () => {};
+      const pintar = async () => {
+        const snap = await getDocs(query(col("series"), where("activa", "==", true)));
+        const items = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+        const nombres = await Promise.all(items.map((x) => nombreDe(x.clienteId)));
+        lista.replaceChildren(...(items.length ? items.map((x, i) =>
+          h("div", {class: "turno"},
+              h("div", {class: "datos"},
+                  h("strong", {}, nombres[i] || "Cliente"),
+                  h("span", {}, `Todos los ${DIAS_SEM[x.dia]} a las ${x.hora}`),
+                  h("span", {}, `${x.servicioNombre} · ${x.profesionalNombre}`),
+                  x.hasta ? h("span", {}, `Hasta el ${x.hasta}`) : []),
+              h("div", {class: "acciones"},
+                  h("button", {class: "peligro", onclick: async () => {
+                    if (!confirm("¿Terminar este turno fijo? Se cancelan los " +
+                        `${et().turno.p} que quedan y le avisamos a ${et().cliente.s}.`)) return;
+                    try {
+                      const r = await llamar("cancelarSerie", {serieId: x.id});
+                      toast(`Turno fijo terminado. ${r.canceladas} cancelad${et().turno.f ? "a" : "o"}s. ` +
+                        textoAviso(r.aviso));
+                      pintar();
+                    } catch (e) {
+                      alert("No se pudo terminar: " + e.message);
+                    }
+                  }}, "Terminar")))) :
+          [h("p", {class: "vacio"}, `No hay ${et().turno.p} fijos. Se crean desde "Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}".`)]));
+      };
+      cerrar = modal(`${cap(et().turno.p)} fijos`, lista,
+          h("div", {class: "pie"}, h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
+      try {
+        await pintar();
+      } catch (e) {
+        lista.replaceChildren(h("p", {class: "error"}, "No se pudo leer: " + e.message));
+      }
+    };
 
     const vistaAgenda = (el) => {
       const fecha = h("input", {type: "date", value: iso(new Date())});
@@ -1266,6 +1386,7 @@
                 fecha.value = iso(new Date());
                 cargar();
               }}, "Hoy"),
+              h("button", {class: "sec", onclick: verSeries}, "Fijos"),
               h("button", {onclick: () => formTurno({alListo: toast})},
                   `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
           lista);
@@ -1399,12 +1520,30 @@
         };
       });
       const msg = h("p", {role: "status"});
+      const liqTipo = h("select", {}, [
+        ["", "Sin definir"],
+        ["porcentaje", "Se lleva un porcentaje de lo cobrado"],
+        ["alquiler", "Paga un alquiler fijo por mes"],
+      ].map(([v, n]) => h("option", {value: v, selected: v === (p.liquidacion?.tipo || "")}, n)));
+      const liqValor = h("input", {type: "number", min: 0, step: 1,
+        value: p.liquidacion?.valor ?? ""});
+      const liqEtiqueta = h("span", {});
+      const ajustarLiq = () => {
+        liqValor.style.display = liqTipo.value ? "" : "none";
+        liqEtiqueta.textContent = liqTipo.value === "porcentaje" ?
+          "% que se lleva" : "Alquiler por mes ($)";
+      };
+      liqTipo.addEventListener("change", ajustarLiq);
+      ajustarLiq();
 
       return h("div", {class: "card prof"},
           h("div", {class: "dos"},
               h("label", {}, "Nombre", nombre),
               h("label", {}, "Especialidad o rol", esp)),
           h("label", {class: "chk"}, activo, "Activo (aparece para reservar)"),
+          h("div", {class: "dos"},
+              h("label", {}, "Cómo se liquida", liqTipo),
+              h("label", {}, liqEtiqueta, liqValor)),
           h("div", {},
               h("strong", {}, `${cap(et().servicio.p)} que realiza`),
               h("div", {class: "servs"},
@@ -1428,11 +1567,23 @@
                   horarios.push({dia: x.n, desde: x.desde.value, hasta: x.hasta.value});
                 }
                 if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                let liquidacion = null;
+                if (liqTipo.value) {
+                  const v = Number(liqValor.value);
+                  const tope = liqTipo.value === "porcentaje" ? 100 : 100000000;
+                  if (liqValor.value === "" || !(v >= 0 && v <= tope)) {
+                    return aviso(msg, liqTipo.value === "porcentaje" ?
+                      "El porcentaje tiene que estar entre 0 y 100." :
+                      "Revisá el monto del alquiler.");
+                  }
+                  liquidacion = {tipo: liqTipo.value, valor: v};
+                }
                 try {
                   await updateDoc(d.ref, {
                     nombre: nombre.value.trim(),
                     especialidad: esp.value.trim(),
                     activo: activo.checked,
+                    liquidacion,
                     serviciosIds: servs.filter((s) => s.chk.checked).map((s) => s.id),
                     horarios,
                   });
@@ -1476,6 +1627,163 @@
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
+    };
+
+    /* ---------- Probar el bot sin WhatsApp ---------- */
+    const vistaProbar = (el) => {
+      const msgs = h("div", {class: "msgs prueba-msgs", tabindex: 0, style: "height:440px"});
+      const texto = h("input", {maxlength: 300,
+        placeholder: `Escribí como lo haría ${et().cliente.f ? "una" : "un"} ${et().cliente.s}…`});
+      const err = h("p", {role: "alert"});
+      const enviar = h("button", {}, "Enviar");
+      let ocupado = false;
+
+      const vacio = () => msgs.replaceChildren(h("p", {class: "nota"},
+          "Escribí “Hola” para empezar, igual que lo haría un cliente por WhatsApp."));
+      vacio();
+      const bajar = () => { msgs.scrollTop = msgs.scrollHeight; };
+
+      const pintar = (m) => {
+        if (m.tipo === "aviso") {
+          msgs.append(h("p", {class: "nota"}, m.texto));
+          return;
+        }
+        const caja = h("div", {class: "msg out bot"}, h("div", {class: "txt"}, m.texto));
+        if (m.opciones?.length) {
+          caja.append(h("div", {class: "opciones-sim"}, m.opciones.map((o) =>
+            h("button", {class: "sec", onclick: () =>
+              mandar({opcion: o.id, titulo: o.titulo}, o.titulo)},
+            o.detalle ? `${o.titulo} · ${o.detalle}` : o.titulo))));
+        }
+        msgs.append(caja);
+      };
+
+      const mandar = async (datos, mostrado) => {
+        if (ocupado) return;
+        ocupado = true;
+        enviar.disabled = true;
+        err.textContent = "";
+        if (msgs.querySelector(".nota")) msgs.querySelector(".nota").remove();
+        msgs.querySelectorAll(".opciones-sim").forEach((x) => x.classList.add("vieja"));
+        msgs.append(h("div", {class: "msg in"}, h("div", {class: "txt"}, mostrado)));
+        bajar();
+        try {
+          const r = await llamar("simularBot", datos);
+          r.mensajes.forEach(pintar);
+        } catch (e) {
+          aviso(err, e.message || "No se pudo probar.");
+        } finally {
+          ocupado = false;
+          enviar.disabled = false;
+          bajar();
+          texto.focus();
+        }
+      };
+      const mandarTexto = () => {
+        const t = texto.value.trim();
+        if (!t) return;
+        texto.value = "";
+        mandar({texto: t}, t);
+      };
+      enviar.addEventListener("click", mandarTexto);
+      texto.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          mandarTexto();
+        }
+      });
+
+      el.replaceChildren(h("div", {class: "card faq"},
+          h("strong", {}, "Probá el bot como si fueras " +
+            `${et().cliente.f ? "una" : "un"} ${et().cliente.s}`),
+          h("p", {class: "nota", style: "margin:0"},
+              "Es una prueba: no se envía nada por WhatsApp. Lo que agendes aparece en la " +
+              `Agenda como ${et().cliente.s} de prueba y se borra con “Reiniciar”. ` +
+              "Si el asistente con IA está activo, también responde y cuenta en el tope mensual."),
+          msgs,
+          h("div", {class: "prueba-barra"}, texto, enviar,
+              h("button", {class: "sec", onclick: async () => {
+                if (!confirm("¿Reiniciar la prueba? Se borran la conversación de prueba y los " +
+                    `${et().turno.p} que hayas agendado en ella.`)) return;
+                try {
+                  await llamar("reiniciarSimulacion", {});
+                  vacio();
+                  toast("Prueba reiniciada.");
+                } catch (e) {
+                  aviso(err, e.message || "No se pudo reiniciar.");
+                }
+              }}, "Reiniciar")),
+          err));
+    };
+
+    /* ---------- Gestión: cobros y liquidación ---------- */
+    const vistaGestion = (el) => {
+      const hoyMes = new Date();
+      const mes = h("input", {type: "month",
+        value: `${hoyMes.getFullYear()}-${String(hoyMes.getMonth() + 1).padStart(2, "0")}`});
+      const cuerpo = h("div", {});
+      const stat = (valor, texto, tono = "") => h("div", {class: `stat ${tono}`},
+          h("b", {}, valor), h("span", {}, texto));
+      const celda = (n) => h("td", {}, n === null ? "—" : pesos(n));
+
+      const cargar = async () => {
+        if (!mes.value) return;
+        cuerpo.replaceChildren(h("p", {class: "nota"}, "Calculando…"));
+        try {
+          const r = await llamar("resumenGestion", {mes: mes.value});
+          const T = r.totales;
+          cuerpo.replaceChildren(
+              h("div", {class: "stats"},
+                  stat(String(T.sesiones), `${cap(et().turno.p)} realizad${et().turno.f ? "a" : "o"}s`, "tono-marca"),
+                  stat(pesos(T.facturado), "Facturado (lo realizado)"),
+                  stat(pesos(T.cobrado), "Cobrado", "tono-verde"),
+                  stat(pesos(T.pendiente), "Realizado y sin cobrar", T.pendiente ? "tono-ambar" : "")),
+              h("div", {class: "card"},
+                  h("h2", {}, `Liquidación por ${et().profesional.s}`),
+                  h("div", {class: "tabla-wrap"}, h("table", {class: "tabla"},
+                      h("thead", {}, h("tr", {},
+                          ["", cap(et().turno.p), "Facturado", "Cobrado", "Sin cobrar",
+                            `Para ${et().profesional.s}`, "Para el consultorio"]
+                              .map((x) => h("th", {}, x)))),
+                      h("tbody", {}, r.filas.map((f) => h("tr", {},
+                          h("td", {}, f.nombre,
+                              f.liquidacion ? h("small", {style: "display:block;color:var(--tenue)"},
+                                  f.liquidacion.tipo === "porcentaje" ?
+                                    `Se lleva el ${f.liquidacion.valor}%` :
+                                    `Alquiler ${pesos(f.liquidacion.valor)}`) :
+                                h("small", {style: "display:block;color:var(--tenue)"},
+                                    "Sin definir (se carga en la ficha)")),
+                          h("td", {}, String(f.sesiones)), celda(f.facturado),
+                          celda(f.cobrado), celda(f.pendiente),
+                          celda(f.alProfesional), celda(f.alConsultorio)))),
+                      h("tfoot", {}, h("tr", {},
+                          h("td", {}, "Total"), h("td", {}, String(T.sesiones)),
+                          celda(T.facturado), celda(T.cobrado), celda(T.pendiente),
+                          celda(T.alProfesional), celda(T.alConsultorio))))),
+                  h("p", {class: "nota"},
+                      "Se cuenta como realizado lo marcado “Asistió”. Lo cobrado incluye " +
+                      "anticipos de turnos que todavía no se hicieron. El consultorio queda con " +
+                      "lo que no se lleva el profesional (porcentaje) o con el alquiler fijo.")),
+              h("div", {class: "card", style: "margin-top:18px"},
+                  h("h2", {}, "Realizado y sin cobrar"),
+                  ...(r.pendientes.length ? r.pendientes.map((p) =>
+                    h("div", {class: "mini"},
+                        h("span", {class: "hf"}, new Date(p.inicio).toLocaleDateString("es-AR",
+                            {day: "2-digit", month: "2-digit"})),
+                        h("div", {}, p.cliente,
+                            h("small", {}, `${p.servicio} · ${p.profesional} · ${pesos(p.precio)}`)),
+                        h("button", {class: "sec", onclick: () =>
+                          cobrarTurno({id: p.turnoId, precio: p.precio, servicioNombre: p.servicio,
+                            profesionalNombre: p.profesional}, cargar)}, "Cobrar"))) :
+                    [h("p", {class: "nota"}, "No hay nada pendiente de cobro en este mes. 🎉")])));
+        } catch (e) {
+          cuerpo.replaceChildren(h("p", {class: "error"}, "No se pudo calcular: " + e.message));
+        }
+      };
+      mes.addEventListener("change", cargar);
+      el.replaceChildren(
+          h("div", {class: "barra"}, h("label", {}, "Mes ", mes)), cuerpo);
+      cargar();
     };
 
     /* ---------- Obras sociales ---------- */
@@ -1961,7 +2269,8 @@
       unsubAvisos = onSnapshot(
           query(col("conversaciones"), where("noLeidos", ">", 0)),
           (snap) => {
-            sinLeer = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+            sinLeer = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+                .filter((c) => !c.id.startsWith("sim_"));
             const total = sinLeer.reduce((s, c) => s + c.noLeidos, 0);
             const boton = nav.querySelector("button[data-id=chats]");
             boton?.querySelector(".cuenta")?.remove();
@@ -2301,6 +2610,7 @@
 
       const alActualizar = (snap) => {
         convs = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+            .filter((c) => !c.id.startsWith("sim_")) // chat de prueba
             .sort((a, b) => Number(!!(b.derivada && b.noLeidos > 0)) - Number(!!(a.derivada && a.noLeidos > 0)));
         pintarLista();
         if (tel) {
@@ -2671,11 +2981,13 @@
         ["calendario", "Calendario", vistaCalendario],
         ["chats", "Chats", vistaChats],
         ["clientes", cap(et().cliente.p), vistaClientes],
+        ["gestion", "Gestión", vistaGestion],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["profesionales", cap(et().profesional.p), vistaProfesionales],
       ];
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
       if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
+      secciones.push(["probar", "Probar bot", vistaProbar]);
 
       const contenido = h("div", {class: "cuerpo"});
       const titulo = h("h1", {});
@@ -2685,7 +2997,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente"].includes(id));
+          "obras", "asistente", "probar"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);

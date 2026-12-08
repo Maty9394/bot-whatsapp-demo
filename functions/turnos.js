@@ -1,5 +1,6 @@
 const {Timestamp, FieldValue} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
+const {esSimulado} = require("./simulacion");
 
 const MARGEN_MIN = 60;
 const ACTIVOS = ["reservado", "confirmado"];
@@ -80,7 +81,7 @@ const reservar = async (db, eid, d) => {
       servicioId: d.servicio.id,
       servicioNombre: d.servicio.nombre,
       precio: d.servicio.precio ?? 0,
-      origen: d.origen || "bot",
+      origen: d.origen || (esSimulado(d.cliente) ? "simulacion" : "bot"),
       clienteId: d.cliente,
       claveDia: `${d.prof.id}_${d.fecha}`,
       inicio: Timestamp.fromMillis(ini),
@@ -88,6 +89,7 @@ const reservar = async (db, eid, d) => {
       estado: "reservado",
       recordatorioEnviado: false,
       creadoAt: FieldValue.serverTimestamp(),
+      ...(d.extra || {}),
     });
     return ref.id;
   });
