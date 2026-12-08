@@ -96,6 +96,9 @@
     nav button.activo { color: var(--marca); border-bottom-color: var(--marca); }
 
     /* Agenda: una linea de tiempo por dia */
+    .opciones-sim { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+    .opciones-sim button { font-size: .86rem; padding: 5px 10px; }
+    .opciones-sim.vieja { opacity: .45; pointer-events: none; }
     .tabla-wrap { overflow-x: auto; margin-bottom: 18px; }
     .tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
     .tabla th, .tabla td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #e6e9ee; white-space: nowrap; }
@@ -606,6 +609,7 @@
       asistente: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
       obras: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
       gestion: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+      probar: "M6 4l14 8-14 8z",
     };
     const icono = (id) => {
       const el = h("span", {class: "ico"});
@@ -1625,6 +1629,93 @@
       }
     };
 
+    /* ---------- Probar el bot sin WhatsApp ---------- */
+    const vistaProbar = (el) => {
+      const msgs = h("div", {class: "msgs prueba-msgs", tabindex: 0, style: "height:440px"});
+      const texto = h("input", {maxlength: 300,
+        placeholder: `Escribí como lo haría ${et().cliente.f ? "una" : "un"} ${et().cliente.s}…`});
+      const err = h("p", {role: "alert"});
+      const enviar = h("button", {}, "Enviar");
+      let ocupado = false;
+
+      const vacio = () => msgs.replaceChildren(h("p", {class: "nota"},
+          "Escribí “Hola” para empezar, igual que lo haría un cliente por WhatsApp."));
+      vacio();
+      const bajar = () => { msgs.scrollTop = msgs.scrollHeight; };
+
+      const pintar = (m) => {
+        if (m.tipo === "aviso") {
+          msgs.append(h("p", {class: "nota"}, m.texto));
+          return;
+        }
+        const caja = h("div", {class: "msg out bot"}, h("div", {class: "txt"}, m.texto));
+        if (m.opciones?.length) {
+          caja.append(h("div", {class: "opciones-sim"}, m.opciones.map((o) =>
+            h("button", {class: "sec", onclick: () =>
+              mandar({opcion: o.id, titulo: o.titulo}, o.titulo)},
+            o.detalle ? `${o.titulo} · ${o.detalle}` : o.titulo))));
+        }
+        msgs.append(caja);
+      };
+
+      const mandar = async (datos, mostrado) => {
+        if (ocupado) return;
+        ocupado = true;
+        enviar.disabled = true;
+        err.textContent = "";
+        if (msgs.querySelector(".nota")) msgs.querySelector(".nota").remove();
+        msgs.querySelectorAll(".opciones-sim").forEach((x) => x.classList.add("vieja"));
+        msgs.append(h("div", {class: "msg in"}, h("div", {class: "txt"}, mostrado)));
+        bajar();
+        try {
+          const r = await llamar("simularBot", datos);
+          r.mensajes.forEach(pintar);
+        } catch (e) {
+          aviso(err, e.message || "No se pudo probar.");
+        } finally {
+          ocupado = false;
+          enviar.disabled = false;
+          bajar();
+          texto.focus();
+        }
+      };
+      const mandarTexto = () => {
+        const t = texto.value.trim();
+        if (!t) return;
+        texto.value = "";
+        mandar({texto: t}, t);
+      };
+      enviar.addEventListener("click", mandarTexto);
+      texto.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          mandarTexto();
+        }
+      });
+
+      el.replaceChildren(h("div", {class: "card faq"},
+          h("strong", {}, "Probá el bot como si fueras " +
+            `${et().cliente.f ? "una" : "un"} ${et().cliente.s}`),
+          h("p", {class: "nota", style: "margin:0"},
+              "Es una prueba: no se envía nada por WhatsApp. Lo que agendes aparece en la " +
+              `Agenda como ${et().cliente.s} de prueba y se borra con “Reiniciar”. ` +
+              "Si el asistente con IA está activo, también responde y cuenta en el tope mensual."),
+          msgs,
+          h("div", {class: "prueba-barra"}, texto, enviar,
+              h("button", {class: "sec", onclick: async () => {
+                if (!confirm("¿Reiniciar la prueba? Se borran la conversación de prueba y los " +
+                    `${et().turno.p} que hayas agendado en ella.`)) return;
+                try {
+                  await llamar("reiniciarSimulacion", {});
+                  vacio();
+                  toast("Prueba reiniciada.");
+                } catch (e) {
+                  aviso(err, e.message || "No se pudo reiniciar.");
+                }
+              }}, "Reiniciar")),
+          err));
+    };
+
     /* ---------- Gestión: cobros y liquidación ---------- */
     const vistaGestion = (el) => {
       const hoyMes = new Date();
@@ -2178,7 +2269,8 @@
       unsubAvisos = onSnapshot(
           query(col("conversaciones"), where("noLeidos", ">", 0)),
           (snap) => {
-            sinLeer = snap.docs.map((d) => ({id: d.id, ...d.data()}));
+            sinLeer = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+                .filter((c) => !c.id.startsWith("sim_"));
             const total = sinLeer.reduce((s, c) => s + c.noLeidos, 0);
             const boton = nav.querySelector("button[data-id=chats]");
             boton?.querySelector(".cuenta")?.remove();
@@ -2518,6 +2610,7 @@
 
       const alActualizar = (snap) => {
         convs = snap.docs.map((d) => ({id: d.id, ...d.data()}))
+            .filter((c) => !c.id.startsWith("sim_")) // chat de prueba
             .sort((a, b) => Number(!!(b.derivada && b.noLeidos > 0)) - Number(!!(a.derivada && a.noLeidos > 0)));
         pintarLista();
         if (tel) {
@@ -2894,6 +2987,7 @@
       ];
       if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
       if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
+      secciones.push(["probar", "Probar bot", vistaProbar]);
 
       const contenido = h("div", {class: "cuerpo"});
       const titulo = h("h1", {});
@@ -2903,7 +2997,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente"].includes(id));
+          "obras", "asistente", "probar"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);

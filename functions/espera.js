@@ -3,6 +3,7 @@ const {DateTime} = require("luxon");
 const turnos = require("./turnos");
 const {avisarLiberado, cuando} = require("./avisos");
 const {phoneIdDe} = require("./acceso");
+const {esSimulado} = require("./simulacion");
 
 const VIGENCIA_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_AVISOS = 3;
@@ -30,6 +31,8 @@ const cerrar = async (db, eid, cliente, servicioId) => {
 const notificar = async (db, eid, emp, turno, phoneIdDado) => {
   const inicio = turno.inicio.toMillis();
   if (inicio < Date.now()) return 0;
+  // Un turno del chat de prueba no es un horario real que se libera.
+  if (esSimulado(turno.clienteId)) return 0;
   const phoneId = phoneIdDado || await phoneIdDe(db, eid);
   if (!phoneId) return 0;
 

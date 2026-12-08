@@ -216,7 +216,8 @@ const misTurnos = async (c) => {
     description: `${t.servicioNombre} - ${t.profesionalNombre}`.slice(0, 72),
   }));
   await wa.lista(c.phoneId, c.from,
-      `Tus próximos ${voc(c).ts}. Elegí uno si querés cancelar:`,
+      `Tus ${voc(c).g.proximos} ${voc(c).ts}. ` +
+      `Elegí ${voc(c).g.uno} si querés cancelar:`,
       "Ver opciones", filas);
 };
 

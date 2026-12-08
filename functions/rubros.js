@@ -102,6 +102,7 @@ const concordar = (e) => {
     confirmado: f ? "confirmada" : "confirmado",
     Confirmado: f ? "Confirmada" : "Confirmado",
     el: f ? "la" : "el", Tus: "Tus",
+    proximos: f ? "próximas" : "próximos", uno: f ? "una" : "uno",
   };
 };
 

@@ -17,6 +17,7 @@ const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
 const series = require("./series");
 const cobros = require("./cobros");
+const simulador = require("./simulador");
 
 initializeApp();
 const db = getFirestore();
@@ -204,3 +205,20 @@ exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
     throw new HttpsError("internal", "No se pudo probar el asistente.");
   }
 });
+
+// Chat de prueba del bot (solapa Probar bot): corre el flujo real sin enviar
+// nada por WhatsApp. Usa la IA si la empresa la tiene activa.
+const delSimulador = (fn) => onCall({secrets: [CLAVE_IA]}, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await fn(db, uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error en el simulador", {message: e.message});
+    throw new HttpsError("internal", "No se pudo completar la prueba.");
+  }
+});
+
+exports.simularBot = delSimulador(simulador.simular);
+exports.reiniciarSimulacion = delSimulador(simulador.reiniciar);
