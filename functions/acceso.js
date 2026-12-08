@@ -17,6 +17,29 @@ const acceso = async (db, uid, datos) => {
   return {eid, emp, yo};
 };
 
+// Roles del personal de una empresa. Sin rol guardado se trata como admin
+// (asi eran todos los usuarios creados antes de que existieran los roles).
+//  - admin: todo.
+//  - recepcion: agenda, chats, clientes y cobros; no toca la configuracion.
+//  - profesional: solo su agenda y sus pacientes (yo.profesionalId).
+const ROLES = ["admin", "recepcion", "profesional"];
+const rolDe = (yo) => (yo.rol === "superadmin" ? "admin" : yo.rol || "admin");
+
+// Corta si el rol de quien llama no esta entre los permitidos.
+const exigir = (yo, ...roles) => {
+  if (!roles.includes(rolDe(yo))) {
+    throw fallo("permission-denied", "Tu rol no permite esta acción.");
+  }
+};
+
+// Un profesional solo puede tocar lo suyo.
+const propio = (yo, profesionalId) => {
+  if (rolDe(yo) === "profesional" &&
+      (!yo.profesionalId || yo.profesionalId !== profesionalId)) {
+    throw fallo("permission-denied", "Solo podés gestionar tu propia agenda.");
+  }
+};
+
 const phoneIdDe = async (db, eid) => {
   const n = await db.collection("numeros")
       .where("empresaId", "==", eid).limit(1).get();
@@ -34,4 +57,6 @@ const normalizarTelefono = (entrada) => {
   return /^\d{8,20}$/.test(t) ? t : null;
 };
 
-module.exports = {fallo, acceso, phoneIdDe, normalizarTelefono};
+module.exports = {
+  fallo, acceso, phoneIdDe, normalizarTelefono, ROLES, rolDe, exigir, propio,
+};

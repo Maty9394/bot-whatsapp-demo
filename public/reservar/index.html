@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Reservá tu turno</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root { --grafito: #1f2329; --verde: #2d6a4f; --verde-osc: #1b4332; --fondo: #f8f9fa; --linea: #dee2e6; --tenue: #6c757d; --tinta: #1a1a2e; --rojo: #b42318; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--tinta); background: var(--fondo); -webkit-font-smoothing: antialiased; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 56px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .iso { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--grafito); display: grid; place-items: center; }
+  .iso svg { width: 23px; height: 19px; }
+  h1 { font-size: 1.25rem; margin: 0; line-height: 1.2; }
+  header small { color: var(--tenue); display: block; }
+  .card { background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 20px; display: grid; gap: 16px; }
+  label { display: grid; gap: 6px; font-size: .9rem; font-weight: 500; color: var(--tenue); }
+  select, input { font: inherit; color: var(--tinta); padding: 12px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; width: 100%; min-height: 48px; }
+  select:focus, input:focus { outline: none; border-color: var(--verde); box-shadow: 0 0 0 3px #e6f2ec; }
+  .horas { display: flex; flex-wrap: wrap; gap: 8px; }
+  .horas button { font: inherit; font-weight: 600; padding: 10px 16px; min-height: 44px; border-radius: 10px; border: 1px solid var(--linea); background: #fff; color: var(--tinta); cursor: pointer; }
+  .horas button[aria-pressed=true] { background: var(--verde); border-color: var(--verde); color: #fff; }
+  .horas button:focus-visible, .btn:focus-visible { outline: 3px solid #52b788; outline-offset: 2px; }
+  .btn { font: 600 1rem "Inter", sans-serif; background: var(--verde); color: #fff; border: 0; border-radius: 10px; padding: 14px; min-height: 48px; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: var(--verde-osc); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .nota { color: var(--tenue); font-size: .85rem; margin: 0; }
+  .error { color: var(--rojo); font-size: .92rem; margin: 0; }
+  .ok { text-align: center; display: grid; gap: 12px; }
+  .ok .tilde { width: 56px; height: 56px; border-radius: 50%; background: #e6f2ec; color: var(--verde); display: grid; place-items: center; margin: 0 auto; }
+  .ok .tilde svg { width: 28px; height: 28px; }
+  .ok h2 { margin: 0; font-size: 1.3rem; }
+  .ok dl { margin: 0; text-align: left; background: var(--fondo); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+  .ok dt { font-size: .8rem; color: var(--tenue); }
+  .ok dd { margin: 0; font-weight: 600; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  [hidden] { display: none !important; }
+  footer { margin-top: 20px; text-align: center; }
+  footer a { color: var(--tenue); font-size: .8rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="iso" aria-hidden="true"><svg viewBox="19.5 7 250 210" fill="#fff"><path d="M66 44h45v44h-45zM66 95h19v30h-19zM90 95h21v30h-21zM85 130V151C84.02 150.68 82.83 152 82.5 152H66V130ZM111 130V150.5L109.5 152H93.5C92.96 152 91.27 150.46 90 151V130ZM85 156V180L66 179V156ZM90 156h21v23h-21zM162 88H116V47ZM116 98L168 142.99C157.93 142.62 143.36 145.97 133.71 143.79C132.26 143.46 116 129.68 116 128.5V98ZM172 139L121 94H168.5C168.75 94 172 97.25 172 97.5V139ZM173 148V177C170.75 176.66 168.31 174.4 166.53 172.97C159.38 167.26 147.46 157.5 141.47 151.03C140.55 150.04 139.65 149.62 140 148ZM178 44h20v22h-20zM203 44h20v22h-20zM198 70V91C195.5 92.03 178 92.53 178 91V70ZM223 70V90.5L221.5 92H203V70ZM178 96h20v47h-20zM223 96V143C220.79 143.86 203 144.38 203 143V96ZM223 148V179H178V149.5L179.5 148Z"/></svg></span>
+    <div><h1 id="titulo">Reservá tu turno</h1><small id="dir"></small></div>
+  </header>
+
+  <div id="cargando" class="card"><p class="nota">Cargando…</p></div>
+  <div id="noDisp" class="card" hidden><p>La reserva por web no está disponible. Comunicate directamente con el consultorio.</p></div>
+
+  <form id="form" class="card" hidden novalidate>
+    <label>Qué necesitás<select id="servicio" required></select></label>
+    <label>Con quién<select id="profesional" required></select></label>
+    <label>Día<input id="fecha" type="date" required></label>
+    <div id="bloqueHoras" hidden>
+      <p class="nota" id="horasTxt" style="margin-bottom:8px"></p>
+      <div class="horas" id="horas" role="group" aria-label="Horarios disponibles"></div>
+    </div>
+    <div id="datos" hidden style="display:grid;gap:16px">
+      <label>Nombre y apellido<input id="nombre" autocomplete="name" maxlength="60" required></label>
+      <label>Teléfono (WhatsApp)<input id="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="Ej.: 223 555 1234" required></label>
+      <div class="hp" aria-hidden="true"><label>No completar<input id="web" tabindex="-1" autocomplete="off"></label></div>
+      <p class="nota">Usamos tu nombre y teléfono solo para gestionar tu turno. Te avisamos por WhatsApp.</p>
+      <p class="error" id="error" role="alert"></p>
+      <button class="btn" id="reservar" type="submit">Confirmar turno</button>
+    </div>
+  </form>
+
+  <section id="listo" class="card ok" hidden>
+    <div class="tilde"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2>¡Turno reservado!</h2>
+    <dl id="resumen"></dl>
+    <p class="nota" id="avisoWa"></p>
+  </section>
+
+  <footer><a href="/privacidad.html">Política de privacidad</a></footer>
+</main>
+
+<script type="module">
+  import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {getFunctions, httpsCallable} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+
+  const $ = (id) => document.getElementById(id);
+  const empresa = new URLSearchParams(location.search).get("c") || "";
+  const noDisponible = () => {
+    $("cargando").hidden = true; $("form").hidden = true; $("noDisp").hidden = false;
+  };
+  if (!empresa) noDisponible();
+
+  const cfg = await (await fetch("/__/firebase/init.json")).json();
+  const fns = getFunctions(initializeApp(cfg), "us-central1");
+  const llamar = async (nombre, datos) =>
+    (await httpsCallable(fns, nombre)({c: empresa, ...datos})).data;
+
+  let info = null;
+  let hora = "";
+  const opcion = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; return o; };
+  const pesos = (n) => "$" + Math.round(n).toLocaleString("es-AR");
+  const hoyISO = (mas = 0) => { const d = new Date(); d.setDate(d.getDate() + mas); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+  const pintarProfes = () => {
+    const sid = $("servicio").value;
+    const ps = info.profesionales.filter((p) => p.serviciosIds.includes(sid));
+    $("profesional").replaceChildren(...ps.map((p) => opcion(p.id, p.especialidad ? `${p.nombre} · ${p.especialidad}` : p.nombre)));
+  };
+
+  const limpiarHoras = () => {
+    hora = ""; $("horas").replaceChildren(); $("bloqueHoras").hidden = true; $("datos").hidden = true;
+  };
+
+  const cargarHoras = async () => {
+    limpiarHoras();
+    if (!$("fecha").value || !$("profesional").value) return;
+    $("bloqueHoras").hidden = false;
+    $("horasTxt").textContent = "Buscando horarios…";
+    try {
+      const r = await llamar("webHorarios", {servicioId: $("servicio").value, profesionalId: $("profesional").value, fecha: $("fecha").value});
+      if (!r.horas.length) { $("horasTxt").textContent = "No hay horarios ese día. Probá con otro."; return; }
+      $("horasTxt").textContent = "Elegí un horario";
+      $("horas").replaceChildren(...r.horas.map((h) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = h; b.setAttribute("aria-pressed", "false");
+        b.addEventListener("click", () => {
+          hora = h;
+          $("horas").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          $("datos").hidden = false; $("datos").style.display = "grid";
+        });
+        return b;
+      }));
+    } catch (e) {
+      $("horasTxt").textContent = e.message || "No se pudieron cargar los horarios.";
+    }
+  };
+
+  try {
+    info = await llamar("webInfo", {});
+    document.title = `Reservá tu turno · ${info.nombre}`;
+    $("titulo").textContent = info.nombre;
+    $("dir").textContent = info.direccion;
+    $("servicio").replaceChildren(...info.servicios
+      .filter((s) => info.profesionales.some((p) => p.serviciosIds.includes(s.id)))
+      .map((s) => opcion(s.id, `${s.nombre} (${s.duracionMin} min${s.precio ? " · " + pesos(s.precio) : ""})`)));
+    pintarProfes();
+    $("fecha").min = hoyISO(); $("fecha").max = hoyISO(info.dias);
+    $("cargando").hidden = true; $("form").hidden = false;
+    if (!$("servicio").options.length) noDisponible();
+  } catch (e) {
+    noDisponible();
+  }
+
+  $("servicio").addEventListener("change", () => { pintarProfes(); cargarHoras(); });
+  $("profesional").addEventListener("change", cargarHoras);
+  $("fecha").addEventListener("change", cargarHoras);
+
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("error").textContent = "";
+    if (!hora) { $("error").textContent = "Elegí un horario."; return; }
+    $("reservar").disabled = true; $("reservar").textContent = "Reservando…";
+    try {
+      const r = await llamar("webReservar", {
+        servicioId: $("servicio").value, profesionalId: $("profesional").value, fecha: $("fecha").value, hora,
+        nombre: $("nombre").value, telefono: $("telefono").value, web: $("web").value,
+      });
+      const fila = (t, v) => { if (!v) return []; const a = document.createElement("dt"); a.textContent = t; const b = document.createElement("dd"); b.textContent = v; return [a, b]; };
+      $("resumen").replaceChildren(...fila("Cuándo", r.resumen.cuando), ...fila("Qué", r.resumen.servicio), ...fila("Con", r.resumen.profesional), ...fila("Dónde", r.resumen.lugar));
+      $("avisoWa").textContent = r.avisado
+        ? "Te mandamos la confirmación por WhatsApp. Si necesitás cancelarlo o cambiarlo, escribinos por ahí."
+        : "Guardá estos datos. Si necesitás cancelarlo o cambiarlo, escribinos por WhatsApp.";
+      $("form").hidden = true; $("listo").hidden = false;
+    } catch (e) {
+      $("error").textContent = e.message || "No se pudo reservar. Probá de nuevo.";
+      $("reservar").disabled = false; $("reservar").textContent = "Confirmar turno";
+      if (/horario/i.test(e.message || "")) cargarHoras();
+    }
+  });
+</script>
+</body>
+</html>

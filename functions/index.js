@@ -17,6 +17,9 @@ const {enviarComoAgente} = require("./bandeja");
 const panel = require("./panelTurnos");
 const series = require("./series");
 const cobros = require("./cobros");
+const estadisticas = require("./estadisticas");
+const equipo = require("./equipo");
+const reservaWeb = require("./reservaWeb");
 const simulador = require("./simulador");
 
 initializeApp();
@@ -191,7 +194,43 @@ exports.cancelarTurno = delPanel(panel.cancelarTurno);
 exports.crearSerie = delPanel(series.crearSerie);
 exports.cancelarSerie = delPanel(series.cancelarSerie);
 exports.registrarPago = delPanel(cobros.registrarPago);
+exports.venderPack = delPanel(cobros.venderPack);
+exports.anularPack = delPanel(cobros.anularPack);
 exports.resumenGestion = delPanel(cobros.resumenGestion);
+exports.estadisticas = delPanel(estadisticas.estadisticas);
+
+// Reserva de turnos por web: funciones publicas (sin sesion) de la pagina
+// /reservar. Solo responden si la empresa activo la reserva por web.
+const publica = (fn, secretos = []) => onCall({secrets: secretos, cors: true},
+    async (req) => {
+      try {
+        return await fn(db, req.data || {});
+      } catch (e) {
+        if (e.code && e.http) throw new HttpsError(e.http, e.message);
+        logger.error("Error en la reserva web", {message: e.message});
+        throw new HttpsError("internal", "No se pudo completar la acción.");
+      }
+    });
+exports.webInfo = publica(reservaWeb.info);
+exports.webHorarios = publica(reservaWeb.horarios);
+exports.webReservar = publica(reservaWeb.reservar, [TOKEN]);
+
+// Equipo de la empresa (solo el administrador): alta, cambio de rol y baja.
+const delEquipo = (fn) => onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  try {
+    return await fn(db, getAuth(), uid, req.data || {});
+  } catch (e) {
+    if (e.code && e.http) throw new HttpsError(e.http, e.message);
+    logger.error("Error en el equipo", {message: e.message});
+    throw new HttpsError("internal", "No se pudo completar la acción.");
+  }
+});
+exports.listarEquipo = delEquipo(equipo.listarEquipo);
+exports.crearMiembro = delEquipo(equipo.crearMiembro);
+exports.cambiarMiembro = delEquipo(equipo.cambiarMiembro);
+exports.quitarMiembro = delEquipo(equipo.quitarMiembro);
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {

@@ -1,6 +1,6 @@
 const {FieldValue} = require("firebase-admin/firestore");
 const {procesar} = require("./flujo");
-const {acceso} = require("./acceso");
+const {acceso, exigir} = require("./acceso");
 const {almacen, PREFIJO} = require("./simulacion");
 
 // Chat de prueba del panel: corre el mismo bot que atiende por WhatsApp, pero
@@ -9,7 +9,8 @@ const {almacen, PREFIJO} = require("./simulacion");
 const telDe = (uid) => `${PREFIJO}${uid}`;
 
 const simular = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin", "recepcion");
   const tel = telDe(uid);
   const estado = db.doc(`empresas/${eid}/simulacion/${uid}`);
   const conv = (await estado.get()).data();
@@ -48,7 +49,8 @@ const simular = async (db, uid, d) => {
 
 // Borra todo lo que dejo la prueba: conversacion, cliente, turnos y espera.
 const reiniciar = async (db, uid, d) => {
-  const {eid} = await acceso(db, uid, d);
+  const {eid, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin", "recepcion");
   const tel = telDe(uid);
   const base = `empresas/${eid}`;
   let borrados = 0;

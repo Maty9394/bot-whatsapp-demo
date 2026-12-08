@@ -2,7 +2,9 @@ const {FieldValue} = require("firebase-admin/firestore");
 const {DateTime} = require("luxon");
 const turnos = require("./turnos");
 const espera = require("./espera");
-const {acceso, fallo, normalizarTelefono, phoneIdDe} = require("./acceso");
+const {
+  acceso, fallo, normalizarTelefono, phoneIdDe, propio,
+} = require("./acceso");
 const {avisarCambio} = require("./avisos");
 const {etiquetasDe} = require("./rubros");
 
@@ -81,7 +83,8 @@ const descripcion = (emp, s, profNombre) =>
 
 // El personal crea una serie desde el panel. `fecha` es el primer turno.
 const crearSerie = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
+  propio(yo, String(d.profesionalId || "-"));
   if (!FECHA.test(String(d.fecha || "")) || !HORA.test(String(d.hora || ""))) {
     throw fallo("invalid-argument", "Fecha u hora no válidas.");
   }
@@ -139,11 +142,12 @@ const crearSerie = async (db, uid, d) => {
 
 // Termina la serie: no se crean mas turnos y se cancelan los que quedan.
 const cancelarSerie = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
   const ref = db.doc(`empresas/${eid}/series/${String(d.serieId || "-")}`);
   const snap = await ref.get();
   if (!snap.exists) throw fallo("not-found", "No encontramos esa serie.");
   const serie = snap.data();
+  propio(yo, serie.profesionalId);
   await ref.update({
     activa: false, terminadaAt: FieldValue.serverTimestamp(),
   });

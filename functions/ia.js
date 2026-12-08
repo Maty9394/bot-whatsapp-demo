@@ -5,7 +5,7 @@ const {DateTime} = require("luxon");
 const wa = require("./wa");
 const {guardar} = require("./registro");
 const {etiquetasDe} = require("./rubros");
-const {acceso, fallo} = require("./acceso");
+const {acceso, fallo, exigir} = require("./acceso");
 
 const CLAVE = defineSecret("ANTHROPIC_API_KEY");
 const MODELO = "claude-haiku-5-5";
@@ -253,7 +253,8 @@ const responder = async (c) => {
 // Chat de practica del panel: mismo cerebro, sin WhatsApp ni chats de
 // clientes. Cuenta dentro del tope mensual de la empresa.
 const probar = async (db, uid, d) => {
-  const {eid, emp} = await acceso(db, uid, d);
+  const {eid, emp, yo} = await acceso(db, uid, d);
+  exigir(yo, "admin");
   if (emp.ia?.activa !== true) {
     throw fallo("failed-precondition", "El asistente no está activo.");
   }
