@@ -312,6 +312,8 @@
       border-left: 4px solid var(--ambar); border-radius: 6px; font-size: .8rem; font-weight: 400; line-height: 1.2;
     }
     .cal-turno:hover { filter: brightness(.97); background: var(--ambar-suave); border-color: #ecd49a; border-left-color: var(--ambar); }
+    .cal-l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-prof { font-weight: 600; }
     .cal-turno small { display: block; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cal-turno.confirmado { background: var(--marca-suave); color: #0b4a37; border-color: #bfe0d3; border-left-color: var(--marca); }
     .cal-turno.asistio { background: #e6eefb; color: #1b3f78; border-color: #c4d5f1; border-left-color: var(--azul); }
@@ -3168,10 +3170,13 @@
                     title: `${hora(f.t.inicio)} · ${nombreOTel(f.nombre, f.t.clienteId)} · ` +
                       `${f.t.servicioNombre} · ${f.t.profesionalNombre}`,
                     onclick: () => abrirDetalle(f.t, f.nombre),
-                  }, h("b", {}, hora(f.t.inicio)), ` ${nombreOTel(f.nombre, f.t.clienteId)}`,
-                  // Con todos los profesionales a la vista, se indica de quién es cada turno.
-                  h("small", {}, prof === "" ?
-                    `${f.t.profesionalNombre} · ${f.t.servicioNombre}` : f.t.servicioNombre)))));
+                  }, h("div", {class: "cal-l1"}, h("b", {}, hora(f.t.inicio)),
+                  ` ${nombreOTel(f.nombre, f.t.clienteId)}`,
+                  // Con todos a la vista, el profesional va en la primera línea
+                  // para que se vea también en turnos cortos (30 min).
+                  prof === "" && f.t.profesionalNombre ?
+                    h("span", {class: "cal-prof"}, ` · ${f.t.profesionalNombre}`) : []),
+                  h("small", {}, f.t.servicioNombre)))));
         });
         grilla.replaceChildren(
             h("div", {class: "cal-eje"}, h("div", {class: "cal-cab"}), horas),
