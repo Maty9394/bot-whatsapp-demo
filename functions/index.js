@@ -20,6 +20,7 @@ const cobros = require("./cobros");
 const estadisticas = require("./estadisticas");
 const equipo = require("./equipo");
 const reservaWeb = require("./reservaWeb");
+const borrado = require("./borrado");
 const simulador = require("./simulador");
 
 initializeApp();
@@ -231,6 +232,10 @@ exports.listarEquipo = delEquipo(equipo.listarEquipo);
 exports.crearMiembro = delEquipo(equipo.crearMiembro);
 exports.cambiarMiembro = delEquipo(equipo.cambiarMiembro);
 exports.quitarMiembro = delEquipo(equipo.quitarMiembro);
+
+// Borrado definitivo de datos (Anexo I, punto F).
+exports.eliminarPaciente = delPanel(borrado.eliminarPaciente);
+exports.eliminarEmpresa = delEquipo(borrado.eliminarEmpresa);
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
