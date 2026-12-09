@@ -78,7 +78,8 @@ service cloud.firestore {
         allow update: if esOperativo(eid) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['nombre', 'notas', 'obraSocial', 'afiliado', 'dni',
-              'email', 'emergenciaNombre', 'emergenciaTel']) &&
+              'email', 'emergenciaNombre', 'emergenciaTel', 'plan']) &&
+          request.resource.data.get('plan', '').size() <= 40 &&
           request.resource.data.get('notas', '').size() <= 500 &&
           request.resource.data.get('obraSocial', '').size() <= 60 &&
           request.resource.data.get('afiliado', '').size() <= 40 &&
@@ -86,6 +87,21 @@ service cloud.firestore {
           request.resource.data.get('email', '').size() <= 80 &&
           request.resource.data.get('emergenciaNombre', '').size() <= 60 &&
           request.resource.data.get('emergenciaTel', '').size() <= 25;
+
+        // Ordenes y autorizaciones de obra social del paciente.
+        match /ordenes/{oid} {
+          allow read: if puede(eid);
+          allow create, update: if esOperativo(eid) &&
+            request.resource.data.keys().hasOnly(
+              ['numero', 'vence', 'sesiones', 'usadas', 'nota', 'creadoAt']) &&
+            request.resource.data.numero is string &&
+            request.resource.data.numero.size() <= 40 &&
+            request.resource.data.get('vence', '').size() <= 10 &&
+            request.resource.data.get('nota', '').size() <= 120 &&
+            request.resource.data.get('sesiones', 0) is number &&
+            request.resource.data.get('usadas', 0) is number;
+          allow delete: if esOperativo(eid);
+        }
       }
 
       // Bandeja de chats: se lee todo; solo se puede marcar como leida y
