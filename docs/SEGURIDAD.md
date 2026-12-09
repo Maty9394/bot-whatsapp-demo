@@ -3,6 +3,8 @@
 Guía para proteger los datos de los pacientes: copias de Firestore y verificación
 en dos pasos. Todos los comandos son para PowerShell.
 
+> Los comandos de `gcloud` llevan `--project=bot-whatsapp-demo-9c4c8` porque gcloud usa por defecto el último proyecto que se configuró en esa computadora, que puede ser otro. Verificalo con `gcloud config get-value project`.
+
 > Antes de empezar: el proyecto tiene que estar en el plan **Blaze** (las copias
 > programadas y la recuperación a un momento puntual lo requieren y cobran el
 > almacenamiento que usan). Con pocos clientes el costo es bajo, pero revisalo en
@@ -48,7 +50,7 @@ Con la consola de Google Cloud: **Firestore → Bases de datos → tu base → R
 O con gcloud:
 
 ```powershell
-gcloud firestore databases update --database='(default)' --enable-pitr
+gcloud firestore databases update --database='(default)' --enable-pitr --project=bot-whatsapp-demo-9c4c8
 ```
 
 Después de activarla, la ventana de 7 días se va llenando de a poco: no se puede volver 7 días atrás desde el primer momento.
@@ -60,8 +62,8 @@ Una restauración **siempre crea una base nueva**: el destino no puede existir. 
 **A. Probar sin tocar nada (recomendado primero).** Se restaura a una base con otro nombre y se mira ahí:
 
 ```powershell
-gcloud firestore backups list
-gcloud firestore databases restore --source-backup=projects/bot-whatsapp-demo-9c4c8/locations/LOCACION/backups/ID_DE_LA_COPIA --destination-database=restaurada
+gcloud firestore backups list --project=bot-whatsapp-demo-9c4c8
+gcloud firestore databases restore --source-backup=projects/bot-whatsapp-demo-9c4c8/locations/LOCACION/backups/ID_DE_LA_COPIA --destination-database=restaurada --project=bot-whatsapp-demo-9c4c8
 ```
 
 El panel y las funciones siguen apuntando a `(default)`, así que esta base sirve para revisar o copiar datos puntuales.
@@ -69,9 +71,9 @@ El panel y las funciones siguen apuntando a `(default)`, así que esta base sirv
 **B. Reemplazar la base actual (solo si es imprescindible).** Es destructivo: se borra la base y se restaura con el mismo nombre. Mientras tanto el sistema queda caído.
 
 ```powershell
-gcloud firestore databases delete --database='(default)'
+gcloud firestore databases delete --database='(default)' --project=bot-whatsapp-demo-9c4c8
 # esperar al menos 5 minutos
-gcloud firestore databases restore --source-backup=projects/bot-whatsapp-demo-9c4c8/locations/LOCACION/backups/ID_DE_LA_COPIA --destination-database='(default)'
+gcloud firestore databases restore --source-backup=projects/bot-whatsapp-demo-9c4c8/locations/LOCACION/backups/ID_DE_LA_COPIA --destination-database='(default)' --project=bot-whatsapp-demo-9c4c8
 ```
 
 `LOCACION` e `ID_DE_LA_COPIA` salen de `gcloud firestore backups list`. Después de restaurar, volvé a desplegar índices y reglas: `firebase deploy --only firestore`.
