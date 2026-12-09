@@ -480,6 +480,13 @@
     .ico { display: inline-grid; width: 20px; height: 20px; flex: none; }
     .ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .lateral nav .cuenta { margin-left: auto; }
+    .lateral nav { gap: 2px; }
+    .lateral nav button { padding: 8px 12px; font-size: .95rem; }
+    .grupo-nav { margin: 14px 0 3px; padding: 0 12px; font-size: .8rem; font-weight: 600; color: rgba(255, 255, 255, .6); }
+    .sep-nav { height: 1px; margin: 8px 12px; background: rgba(255, 255, 255, .16); }
+    .lateral .pie-lat { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .lateral .pie-lat button { padding: 7px 8px; font-size: .86rem; }
+    .lateral .pie-lat .link, .lateral .pie-lat button:only-child { grid-column: 1 / -1; }
     .lateral .pie-lat { margin-top: auto; display: grid; gap: 8px; }
     .lateral .pie-lat button { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .28); color: #fff; }
     .lateral .pie-lat button:hover { background: rgba(255, 255, 255, .26); }
@@ -522,6 +529,8 @@
       .lateral nav button { width: auto; white-space: nowrap; padding: 8px 12px; }
       .lateral .pie-lat { margin: 0; display: flex; }
       .lateral .pie-lat .link { display: none; }
+      .grupo-nav { display: none; }
+      .sep-nav { width: 1px; height: auto; margin: 6px 4px; flex: none; }
       .principal { padding: 0 14px 40px; }
       .arriba { padding: 16px 0 12px; }
       .arriba h1 { font-size: 1.3rem; }
@@ -660,6 +669,9 @@
       equipo: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
       probar: "M6 4l14 8-14 8z",
       exportar: "M12 3v12M7 10l5 5 5-5M4 20h16",
+      espera: "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9",
+      actividad: "M3 12h4l3-8 4 16 3-8h4",
+      liquidacion: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
     };
     const icono = (id) => {
       const el = h("span", {class: "ico"});
@@ -4281,15 +4293,25 @@
         ["agenda", "Agenda", vistaAgenda],
         ["calendario", "Calendario", vistaCalendario],
         ["chats", "Chats", vistaChats],
-        ["clientes", cap(et().cliente.p), vistaClientes],
         ["espera", "Lista de espera", vistaEspera],
+        ["clientes", cap(et().cliente.p), vistaClientes],
         ["gestion", "Gestión", vistaGestion],
         ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["exportar", "Exportar", vistaExportar],
-        ["actividad", "Actividad", vistaActividad],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["equipo", "Equipo", vistaEquipo],
+        ["actividad", "Actividad", vistaActividad],
       ];
+      // Cada sección va en un grupo del menú. Los títulos se ven solo si el
+      // grupo tiene más de una sección para este rol.
+      const GRUPO = {
+        inicio: "dia", agenda: "dia", calendario: "dia", chats: "dia", espera: "dia",
+        clientes: "pac", obras: "pac",
+        gestion: "neg", liquidacion: "neg", estadisticas: "neg", exportar: "neg",
+        servicios: "cfg", equipo: "cfg", asistente: "cfg", probar: "cfg", actividad: "cfg",
+      };
+      const TITULO_GRUPO = {dia: "", pac: "Pacientes", neg: "Negocio", cfg: "Configuración"};
+      const ORDEN_GRUPO = ["dia", "pac", "neg", "cfg"];
       // Qué ve cada rol.
       const VISIBLES = {
         admin: null,
@@ -4304,6 +4326,14 @@
       secciones.push(["probar", "Probar bot", vistaProbar]);
       const ver = VISIBLES[rol];
       if (ver) secciones.splice(0, secciones.length, ...secciones.filter((x) => ver.includes(x[0])));
+      // Orden estable: por grupo y, dentro de cada grupo, el orden de arriba.
+      // Obras sociales y Liquidación se agregan después y quedan en su grupo.
+      const SUBORDEN = ["inicio", "agenda", "calendario", "chats", "espera", "clientes", "obras",
+        "gestion", "liquidacion", "estadisticas", "exportar",
+        "servicios", "equipo", "asistente", "probar", "actividad"];
+      secciones.sort((a, b) =>
+        ORDEN_GRUPO.indexOf(GRUPO[a[0]]) - ORDEN_GRUPO.indexOf(GRUPO[b[0]]) ||
+        SUBORDEN.indexOf(a[0]) - SUBORDEN.indexOf(b[0]));
 
       const contenido = h("div", {class: "cuerpo"});
       const titulo = h("h1", {});
@@ -4322,8 +4352,20 @@
         sec[2](contenido, arg);
       };
       irA = abrir;
-      secciones.forEach(([id, texto]) => nav.append(
-          h("button", {"data-id": id, onclick: () => abrir(id)}, icono(id), texto)));
+      let grupoActual = null;
+      secciones.forEach(([id, texto]) => {
+        const g = GRUPO[id];
+        if (g !== grupoActual) {
+          grupoActual = g;
+          const cuantas = secciones.filter((x) => GRUPO[x[0]] === g).length;
+          if (TITULO_GRUPO[g] && cuantas > 1) {
+            nav.append(h("div", {class: "grupo-nav"}, TITULO_GRUPO[g]));
+          } else if (nav.children.length) {
+            nav.append(h("div", {class: "sep-nav"}));
+          }
+        }
+        nav.append(h("button", {"data-id": id, onclick: () => abrir(id)}, icono(id), texto));
+      });
 
       const avisosNav = window.Notification && Notification.permission === "default" ?
         h("button", {class: "link", onclick: async (e) => {
