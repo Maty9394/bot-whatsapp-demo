@@ -257,6 +257,20 @@
     .md-grupo:first-child { margin-top: 0; }
     .md-lista .cliente-fila { width: 100%; }
     .cliente-fila.sel { border-color: var(--marca); background: var(--marca-suave); }
+    .maestro.super { grid-template-columns: 400px minmax(0, 1fr); }
+    .super-aviso, .super-ok { border-radius: var(--radio); padding: 12px 14px; margin-bottom: 12px; font-size: .92rem; }
+    .super-aviso { background: #fbf1ea; border: 1px solid #f0cdb0; color: #a0541c; display: flex; flex-direction: column; gap: 3px; }
+    .super-ok { background: var(--marca-suave); color: var(--marca); }
+    .maestro.super .md-lista input[type=search] { width: 100%; margin-bottom: 10px; }
+    .cliente-fila.emp-fila { align-items: flex-start; flex-wrap: nowrap; justify-content: flex-start; gap: 12px; padding: 12px 14px; }
+    .emp-cuerpo { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .emp-cuerpo small { color: var(--tenue); }
+    .emp-cuerpo .cf-datos { margin-top: 6px; }
+    .arriba-acc { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+    .lateral .volver-emp { grid-column: 1 / -1; background: transparent; border: 1px solid rgba(255,255,255,.4); }
+    .maestro.super .md-detalle:empty::before { content: "Seleccioná una empresa para ver el detalle."; }
+    @media (max-width: 900px) { .maestro.super { grid-template-columns: 1fr; } }
+
     @media (max-width: 900px) {
       .maestro { grid-template-columns: 1fr; }
       .md-lado { display: none; position: fixed; inset: 0; z-index: 30; max-height: none; background: var(--fondo); padding: 16px; overflow-y: auto; }
@@ -1275,6 +1289,7 @@
       boton, msg);
     };
 
+    let selSuper = "";
     const vistaSuper = async () => {
       apagarAvisos();
       salirDelPanel();
@@ -1282,8 +1297,46 @@
       esSuper = true;
       $app.replaceChildren();
       $app.className = "shell";
-      const lista = h("div", {});
-      const resumen = h("div", {class: "inicio"});
+      const lista = h("div", {class: "md-items"});
+      const resumen = h("div", {});
+      const buscar = h("input", {type: "search", placeholder: "Buscar empresa…", "aria-label": "Buscar empresa"});
+      const M = maestro(resumen, buscar, lista);
+      M.raiz.classList.add("super");
+      let docs = [], numDe = new Map();
+
+      const abrirEmpresa = (d) => {
+        selSuper = d.id;
+        lista.querySelectorAll(".sel").forEach((n) => n.classList.remove("sel"));
+        lista.querySelector(`[data-id="${d.id}"]`)?.classList.add("sel");
+        M.abrir(filaEmpresa(d, numDe.get(d.id), () => recargar()));
+      };
+      const abrirNueva = () => {
+        selSuper = "";
+        lista.querySelectorAll(".sel").forEach((n) => n.classList.remove("sel"));
+        M.abrir(h("div", {class: "card"}, formNuevaEmpresa(() => recargar())));
+      };
+      const RUBRO_TXT = (k) => RUBROS[k]?.[0] || "";
+      const pintar = () => {
+        const q = buscar.value.trim().toLowerCase();
+        const items = docs.filter((d) => !q || (d.data().nombre || "").toLowerCase().includes(q));
+        lista.replaceChildren(...(items.length ? items.map((d) => {
+          const e = d.data();
+          const num = numDe.get(d.id);
+          return h("button", {class: "cliente-fila emp-fila" + (d.id === selSuper ? " sel" : ""),
+            "data-id": d.id, onclick: () => abrirEmpresa(d)},
+          avatar(e.nombre, d.id.length + d.id.charCodeAt(0), 40),
+          h("div", {class: "emp-cuerpo"},
+              h("strong", {}, e.nombre || d.id),
+              h("small", {}, [RUBRO_TXT(e.rubro), e.direccion].filter(Boolean).join(" · ") || d.id),
+              h("div", {class: "cf-datos"},
+                  e.activa === false ? h("span", {class: "pill mal"}, "Pausada") : [],
+                  !num ? h("span", {class: "pill mal"}, "Sin WhatsApp") : h("span", {class: "pill ok"}, "WhatsApp"),
+                  e.ia?.activa === true ? h("span", {class: "pill"}, "IA") : [],
+                  e.reservaWeb === true ? h("span", {class: "pill"}, "Reserva web") : [])));
+        }) : [h("p", {class: "vacio"}, docs.length ? "Ninguna empresa coincide." : "Todavía no hay empresas.")]));
+      };
+      buscar.addEventListener("input", pintar);
+
       const recargar = async () => {
         lista.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
         try {
@@ -1291,22 +1344,21 @@
             getDocs(collection(db, "empresas")),
             getDocs(collection(db, "numeros")),
           ]);
-          const numDe = new Map();
+          numDe = new Map();
           ns.docs.forEach((n) => numDe.set(n.data().empresaId, n.id));
-          const datos = es.docs.map((d) => d.data());
-          const activas = datos.filter((e) => e.activa !== false).length;
-          const stat = (n, t, alerta) => h("div", {class: "stat" + (alerta ? " alerta" : "")},
-              h("b", {}, String(n)), h("span", {}, t));
-          resumen.replaceChildren(h("div", {class: "stats"},
-              stat(activas, "Empresas activas"),
-              stat(datos.length - activas, "Pausadas", datos.length - activas > 0),
-              stat(numDe.size, "Con WhatsApp conectado"),
-              stat(datos.filter((e) => e.ia?.activa === true).length, "Con asistente con IA")));
-          const filas = es.docs
-              .sort((a, b) => a.data().nombre.localeCompare(b.data().nombre))
-              .map((d) => filaEmpresa(d, numDe.get(d.id), recargar));
-          lista.replaceChildren(...(filas.length ? filas :
-            [h("p", {class: "vacio"}, "Todavía no hay empresas.")]));
+          docs = es.docs.sort((a, b) => (a.data().nombre || "").localeCompare(b.data().nombre || ""));
+          const pausadas = docs.filter((d) => d.data().activa === false);
+          const sinNum = docs.filter((d) => !numDe.has(d.id) && d.data().activa !== false);
+          resumen.replaceChildren(
+              pausadas.length || sinNum.length ? h("div", {class: "super-aviso"},
+                  h("strong", {}, `${pausadas.length + sinNum.length} ` +
+                    `empresa${pausadas.length + sinNum.length === 1 ? "" : "s"} para revisar`),
+                  ...pausadas.map((d) => h("small", {}, `• ${d.data().nombre} — pausada`)),
+                  ...sinNum.map((d) => h("small", {}, `• ${d.data().nombre} — sin número de WhatsApp`))) :
+                h("div", {class: "super-ok"}, `${docs.length} empresa${docs.length === 1 ? "" : "s"} · todo en orden`));
+          pintar();
+          const abierta = docs.find((d) => d.id === selSuper);
+          if (abierta) abrirEmpresa(abierta);
         } catch (e) {
           lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
         }
@@ -1316,18 +1368,22 @@
           h("aside", {class: "lateral"},
               h("div", {class: "marca"},
                   isotipo("logo iso-lat"),
-                  h("div", {}, h("strong", {}, "NEXUM"), h("small", {}, "Super admin"))),
+                  h("div", {}, h("strong", {}, "Super Admin"), h("small", {}, "Nexum Salud"))),
               h("nav", {},
                   h("button", {class: "activo"}, icono("gestion"), "Empresas")),
               h("div", {class: "pie-lat"},
-                  ultima ? h("button", {onclick: () => entrarEmpresa(ultima).catch(() => vistaSuper())},
-                      "Ir al panel →") : [],
+                  ultima ? h("button", {class: "volver-emp", onclick: () => entrarEmpresa(ultima).catch(() => vistaSuper())},
+                      "← Mi empresa") : [],
                   h("button", {onclick: () => vistaSeguridad()}, "Seguridad"),
                   h("button", {onclick: () => signOut(auth)}, "Salir"))),
           h("main", {class: "principal"},
               h("div", {class: "arriba"}, h("h1", {}, "Empresas"),
-                  h("small", {}, "Administración")),
-              resumen, lista, formNuevaEmpresa(recargar)));
+                  h("div", {class: "arriba-acc"},
+                      h("button", {onclick: abrirNueva}, "+ Nueva empresa"),
+                      h("button", {class: "sec", "aria-label": "Actualizar", title: "Actualizar",
+                        onclick: () => recargar()}, "↻"))),
+              M.raiz));
+      $app.classList.add("ancho");
       recargar();
     };
 
