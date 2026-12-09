@@ -57,6 +57,18 @@ const normalizarTelefono = (entrada) => {
   return /^\d{8,20}$/.test(t) ? t : null;
 };
 
+// Administradores y superadmin solo pueden operar con una sesión que pasó
+// por el segundo paso (app autenticadora). Recepción y profesionales no.
+const exigir2fa = async (db, uid, token) => {
+  const yo = (await db.doc(`usuarios/${uid}`).get()).data();
+  if (!yo) return; // acceso() corta después con "sin permiso"
+  if (rolDe(yo) !== "admin") return;
+  if (token?.firebase?.sign_in_second_factor === "totp") return;
+  throw fallo("failed-precondition",
+      "Activá la verificación en dos pasos e ingresá de nuevo con tu código.");
+};
+
 module.exports = {
-  fallo, acceso, phoneIdDe, normalizarTelefono, ROLES, rolDe, exigir, propio,
+  exigir2fa, fallo, acceso, phoneIdDe, normalizarTelefono, ROLES, rolDe,
+  exigir, propio,
 };

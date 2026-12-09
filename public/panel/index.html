@@ -794,14 +794,35 @@
     };
 
     // Verificación en dos pasos: activar o desactivar desde el panel.
-    const vistaSeguridad = () => {
+    const vistaSeguridad = ({obligatorio = false} = {}) => {
       const user = auth.currentUser;
+      // Tras activarla hay que ingresar de nuevo: la sesión actual todavía no
+      // pasó por el segundo paso y el servidor no la acepta para administrar.
+      const reingresar = async (texto) => {
+        avisoLogin = texto;
+        await signOut(auth);
+      };
+      const lleva2fa = esSuper || rol === "admin";
       const msg = h("p", {role: "alert"});
       const cuerpo = h("div", {});
       let cerrar = () => {};
       const dibujar = () => {
         const activos = multiFactor(user).enrolledFactors
             .filter((f) => f.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+        if (activos.length && obligatorio) {
+          cuerpo.replaceChildren(h("p", {},
+              "Ya activaste la verificación en dos pasos. Para seguir, cerrá sesión y " +
+              "volvé a ingresar con el código de tu app."),
+          h("button", {onclick: () => reingresar("Ingresá de nuevo con tu código.")},
+              "Volver a ingresar"));
+          return;
+        }
+        if (activos.length && lleva2fa) {
+          cuerpo.replaceChildren(
+              h("p", {}, "La verificación en dos pasos está ", h("strong", {}, "activada"),
+                  ". Es obligatoria para administradores, así que no se puede desactivar."));
+          return;
+        }
         if (activos.length) {
           cuerpo.replaceChildren(
               h("p", {}, "La verificación en dos pasos está ", h("strong", {}, "activada"),
@@ -821,7 +842,11 @@
           return;
         }
         cuerpo.replaceChildren(
-            h("p", {}, "Suma un código de tu celular al ingresar, además de la contraseña. " +
+            h("p", {}, obligatorio ?
+              "Para proteger los datos de tus pacientes, los administradores tienen que " +
+              "ingresar con un código de su celular además de la contraseña. " +
+              "Activalo ahora para seguir." :
+              "Suma un código de tu celular al ingresar, además de la contraseña. " +
               "Protege los datos de tus pacientes aunque alguien conozca tu clave."),
             h("button", {onclick: iniciar}, "Activar verificación en dos pasos"));
       };
@@ -848,6 +873,11 @@
                   await multiFactor(user).enroll(TotpMultiFactorGenerator
                       .assertionForEnrollment(secreto, codigo.value.trim()),
                   "App autenticadora");
+                  if (lleva2fa) {
+                    await reingresar("Verificación en dos pasos activada. " +
+                      "Ingresá de nuevo con el código de tu app.");
+                    return;
+                  }
                   aviso(msg, "Verificación en dos pasos activada.", true);
                   dibujar();
                 } catch (e) {
@@ -870,6 +900,12 @@
         }
       };
       dibujar();
+      if (obligatorio) {
+        modalFijo("Activá la verificación en dos pasos", cuerpo, msg,
+            h("div", {class: "pie"},
+                h("button", {class: "sec", onclick: () => signOut(auth)}, "Cerrar sesión")));
+        return;
+      }
       cerrar = modal("Verificación en dos pasos", cuerpo, msg,
           h("div", {class: "pie"},
               h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
@@ -1309,6 +1345,16 @@
       velo.append(h("div", {class: "modal"}, h("h2", {}, titulo), ...kids));
       document.body.append(velo);
       return cerrar;
+    };
+
+    // Ventana que no se cierra sola: ni con Escape ni tocando afuera.
+    let cerrarFijo = null;
+    const modalFijo = (titulo, ...kids) => {
+      cerrarFijo?.();
+      const velo = h("div", {class: "velo", role: "dialog", "aria-modal": "true"});
+      velo.append(h("div", {class: "modal"}, h("h2", {}, titulo), ...kids));
+      document.body.append(velo);
+      cerrarFijo = () => velo.remove();
     };
 
     const llamar = async (nombre, datos) =>
@@ -4495,6 +4541,7 @@
 
     /* ---------- Arranque ---------- */
     onAuthStateChanged(auth, async (user) => {
+      cerrarFijo?.();
       cacheClientes.clear();
       apagarAvisos();
       salirDelPanel();
@@ -4509,6 +4556,16 @@
         if (d.rol === "recepcion" || d.rol === "profesional") {
           rol = d.rol;
           miProf = d.profesionalId || "";
+        }
+        // Administradores: sin segundo paso no entran al panel. El servidor
+        // también lo exige (reglas y funciones), esto solo los guía.
+        if (d.rol === "superadmin") esSuper = true;
+        if (esSuper || rol === "admin") {
+          const tk = await user.getIdTokenResult();
+          if (tk.claims.firebase?.sign_in_second_factor !== "totp") {
+            return vistaSeguridad({obligatorio: true});
+          }
+          esSuper = false;
         }
         if (d.rol === "superadmin") {
           // Como en Nexum: entra directo al panel; "Super admin" queda en la barra lateral.

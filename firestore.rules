@@ -8,13 +8,19 @@ service cloud.firestore {
         .data;
     }
 
+    // Administradores y superadmin solo entran con verificación en dos pasos.
+    function con2fa() {
+      return request.auth.token.firebase.get('sign_in_second_factor', '') == 'totp';
+    }
+
     function esSuper() {
-      return request.auth != null && perfil().rol == 'superadmin';
+      return request.auth != null && perfil().rol == 'superadmin' && con2fa();
     }
 
     // Personal de una empresa: tiene /usuarios/{uid} con el id de esa empresa.
     function esStaff(eid) {
-      return request.auth != null && perfil().get('empresaId', '') == eid;
+      return request.auth != null && perfil().get('empresaId', '') == eid &&
+        (perfil().get('rol', 'admin') != 'admin' || con2fa());
     }
 
     function puede(eid) {
