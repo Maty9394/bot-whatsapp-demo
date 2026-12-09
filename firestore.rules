@@ -94,6 +94,12 @@ service cloud.firestore {
           request.resource.data.get('emergenciaNombre', '').size() <= 60 &&
           request.resource.data.get('emergenciaTel', '').size() <= 25;
 
+        // Archivos del paciente: solo se ve el listado; subir, ver y borrar
+        // pasa por funciones del servidor (con constancia en la auditoria).
+        match /adjuntos/{aid} {
+          allow read: if puede(eid);
+        }
+
         // Ordenes y autorizaciones de obra social del paciente.
         match /ordenes/{oid} {
           allow read: if puede(eid);

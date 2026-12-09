@@ -13,6 +13,8 @@ const {enviarRecordatorios} = require("./recordatorios");
 const {enviarRecontactos} = require("./recontacto");
 const {enviarEncuestas} = require("./encuestas");
 const {exigir2fa} = require("./acceso");
+const adjuntos = require("./adjuntos");
+const {getStorage} = require("firebase-admin/storage");
 const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
@@ -200,18 +202,29 @@ const con2fa = async (uid, req) => {
   }
 };
 
-const delPanel = (fn) => onCall({secrets: [TOKEN]}, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
-  await con2fa(uid, req);
+// El almacenamiento de archivos puede no estar activado todavia: sin bucket,
+// los borrados lo saltean y las funciones de archivos avisan.
+const bucket = () => {
   try {
-    return await fn(db, uid, req.data || {});
+    return getStorage().bucket();
   } catch (e) {
-    if (e.code && e.http) throw new HttpsError(e.http, e.message);
-    logger.error("Error en el panel", {message: e.message});
-    throw new HttpsError("internal", "No se pudo completar la acción.");
+    return null;
   }
-});
+};
+
+const delPanel = (fn, opciones = {}) =>
+  onCall({secrets: [TOKEN], ...opciones}, async (req) => {
+    const uid = req.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+    await con2fa(uid, req);
+    try {
+      return await fn(db, uid, req.data || {});
+    } catch (e) {
+      if (e.code && e.http) throw new HttpsError(e.http, e.message);
+      logger.error("Error en el panel", {message: e.message});
+      throw new HttpsError("internal", "No se pudo completar la acción.");
+    }
+  });
 
 exports.horariosLibres = delPanel(panel.horariosLibres);
 exports.crearTurno = delPanel(panel.crearTurno);
@@ -260,8 +273,10 @@ exports.cambiarMiembro = delEquipo(equipo.cambiarMiembro);
 exports.quitarMiembro = delEquipo(equipo.quitarMiembro);
 
 // Borrado definitivo de datos (Anexo I, punto F).
-exports.eliminarPaciente = delPanel(borrado.eliminarPaciente);
-exports.eliminarEmpresa = delEquipo(borrado.eliminarEmpresa);
+exports.eliminarPaciente = delPanel((db, uid, d) =>
+  borrado.eliminarPaciente(db, uid, d, bucket()));
+exports.eliminarEmpresa = delEquipo((db, auth, uid, d) =>
+  borrado.eliminarEmpresa(db, auth, uid, d, bucket()));
 
 // Chat de practica del asistente con IA (solapa Asistente del panel).
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
@@ -294,3 +309,12 @@ const delSimulador = (fn) => onCall({secrets: [CLAVE_IA]}, async (req) => {
 
 exports.simularBot = delSimulador(simulador.simular);
 exports.reiniciarSimulacion = delSimulador(simulador.reiniciar);
+
+// Archivos del paciente (estudios, ordenes). Viajan en base64, hasta 8 MB.
+const GRANDE = {memory: "512MiB", timeoutSeconds: 120};
+exports.subirAdjunto = delPanel((db, uid, d) =>
+  adjuntos.subir(db, bucket(), uid, d), GRANDE);
+exports.verAdjunto = delPanel((db, uid, d) =>
+  adjuntos.ver(db, bucket(), uid, d), GRANDE);
+exports.borrarAdjunto = delPanel((db, uid, d) =>
+  adjuntos.borrar(db, bucket(), uid, d));

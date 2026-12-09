@@ -11,9 +11,20 @@ const POR_CLIENTE = ["turnos", "packs", "espera", "series", "recontactos"];
 
 const ultimos = (t) => `…${String(t).slice(-4)}`;
 
+// Borra los archivos de Storage bajo un prefijo. Si Storage todavia no esta
+// activado en el proyecto no hay nada que borrar.
+const borrarArchivos = async (bucket, prefijo) => {
+  if (!bucket) return;
+  try {
+    await bucket.deleteFiles({prefix: prefijo});
+  } catch (e) {
+    if (e.code !== 404) throw e;
+  }
+};
+
 // Borra a un paciente y todo lo suyo. Solo el administrador, y tiene que
 // escribir el telefono para confirmar.
-const eliminarPaciente = async (db, uid, d) => {
+const eliminarPaciente = async (db, uid, d, bucket) => {
   const {eid, yo} = await acceso(db, uid, d);
   exigir(yo, "admin");
   const tel = String(d.clienteId || "").replace(/\D/g, "");
@@ -33,6 +44,7 @@ const eliminarPaciente = async (db, uid, d) => {
     q.docs.forEach((x) => refs.push(x.ref));
   }
   for (const r of refs) await db.recursiveDelete(r);
+  await borrarArchivos(bucket, `${base}/adjuntos/${tel}/`);
   // Queda constancia de que se borro, sin guardar el telefono completo.
   await db.collection(`${base}/auditoria`).add({
     uid, rol: rolDe(yo), accion: "eliminar_paciente", tipo: "paciente",
@@ -45,7 +57,7 @@ const eliminarPaciente = async (db, uid, d) => {
 // Borra una empresa entera: sus datos, su numero de WhatsApp y los usuarios
 // de su personal (tambien en Authentication). Solo el superadmin, y tiene que
 // escribir el identificador de la empresa.
-const eliminarEmpresa = async (db, auth, uid, d) => {
+const eliminarEmpresa = async (db, auth, uid, d, bucket) => {
   const yo = (await db.doc(`usuarios/${uid}`).get()).data();
   if (yo?.rol !== "superadmin") {
     throw fallo("permission-denied", "No tenés permiso.");
@@ -73,6 +85,7 @@ const eliminarEmpresa = async (db, auth, uid, d) => {
   }
   for (const n of numeros.docs) await n.ref.delete();
   await db.recursiveDelete(ref);
+  await borrarArchivos(bucket, `empresas/${eid}/`);
   // Constancia global: sin datos de pacientes.
   await db.collection("registroBorrados").add({
     tipo: "empresa", empresaId: eid, nombre: emp.data().nombre || "",

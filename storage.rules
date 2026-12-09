@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Los archivos de pacientes no se abren al navegador: se suben, leen y borran
+// solo desde las funciones del servidor, que controlan el acceso y dejan
+// constancia. Por eso aca no se permite nada.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
