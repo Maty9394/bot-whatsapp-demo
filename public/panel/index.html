@@ -2880,6 +2880,8 @@
       ver_ficha: "Abrió la ficha", editar_ficha: "Editó la ficha", exportar: "Exportó un archivo",
       cobro: "Registró un cobro", deshacer_cobro: "Deshizo un cobro",
       orden_crear: "Cargó una orden", orden_borrar: "Borró una orden",
+      adjunto_subir: "Subió un archivo", adjunto_ver: "Abrió un archivo",
+      adjunto_borrar: "Borró un archivo",
       turno_confirmado: "Confirmó un turno", turno_asistio: "Marcó asistencia",
       turno_ausente: "Marcó que no vino",
     };
@@ -3274,6 +3276,97 @@
           }
         };
         if (emp.obrasSociales) pintarOrdenes();
+        // Archivos del paciente (estudios, órdenes, informes).
+        const archivosCaja = h("div", {});
+        const pesoTxt = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(1).replace(".", ",")} MB` :
+          `${Math.max(1, Math.round(n / 1024))} KB`;
+        // Las fotos del celular pesan mucho: se achican antes de subirlas.
+        const prepararArchivo = async (f) => {
+          if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1500000) return f;
+          try {
+            const bmp = await createImageBitmap(f);
+            const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+            const lienzo = document.createElement("canvas");
+            lienzo.width = Math.round(bmp.width * k);
+            lienzo.height = Math.round(bmp.height * k);
+            lienzo.getContext("2d").drawImage(bmp, 0, 0, lienzo.width, lienzo.height);
+            const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.85));
+            return blob && blob.size < f.size ?
+              new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", {type: "image/jpeg"}) : f;
+          } catch (e) {
+            return f;
+          }
+        };
+        const aBase64 = (f) => new Promise((ok, mal) => {
+          const r = new FileReader();
+          r.onload = () => ok(String(r.result).split(",")[1] || "");
+          r.onerror = () => mal(r.error);
+          r.readAsDataURL(f);
+        });
+        const pintarArchivos = async () => {
+          try {
+            const lista = (await getDocs(col(`clientes/${tel}/adjuntos`))).docs
+                .map((d) => ({id: d.id, ...d.data()}))
+                .sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0));
+            const er = h("p", {role: "alert"});
+            const elegir = h("input", {type: "file", accept: "application/pdf,image/jpeg,image/png,image/webp",
+              style: "display:none"});
+            const nota = h("input", {maxlength: 120, placeholder: "Nota (opcional): estudio, fecha…"});
+            const subir = h("button", {onclick: () => elegir.click()}, "Subir archivo");
+            elegir.addEventListener("change", async () => {
+              const original = elegir.files[0];
+              if (!original) return;
+              subir.disabled = true;
+              aviso(er, "Subiendo…", true);
+              try {
+                const f = await prepararArchivo(original);
+                if (f.size > 8 * 1024 * 1024) throw new Error("El archivo pesa más de 8 MB.");
+                await llamar("subirAdjunto", {clienteId: tel, nombre: f.name,
+                  nota: nota.value.trim(), datos: await aBase64(f)});
+                pintarArchivos();
+              } catch (e) {
+                aviso(er, e.message || "No se pudo subir el archivo.");
+                subir.disabled = false;
+              }
+            });
+            archivosCaja.replaceChildren(
+                ...lista.map((a) => h("div", {class: "fila check"},
+                    h("span", {class: "ancho"},
+                        `${a.nombre} · ${pesoTxt(a.tamano || 0)}` +
+                        (a.at ? ` · ${fechaCorta(a.at)}` : "") +
+                        (a.nota ? ` · ${a.nota}` : "")),
+                    h("button", {class: "sec", onclick: async (ev) => {
+                      const b = ev.currentTarget;
+                      b.disabled = true;
+                      try {
+                        const r = await llamar("verAdjunto", {clienteId: tel, id: a.id});
+                        const bytes = Uint8Array.from(atob(r.datos), (c) => c.charCodeAt(0));
+                        const url = URL.createObjectURL(new Blob([bytes], {type: r.tipo}));
+                        window.open(url, "_blank", "noopener");
+                        setTimeout(() => URL.revokeObjectURL(url), 120000);
+                      } catch (e) {
+                        aviso(er, e.message || "No se pudo abrir el archivo.");
+                      }
+                      b.disabled = false;
+                    }}, "Ver"),
+                    rol !== "profesional" ? h("button", {class: "sec", onclick: async () => {
+                      if (!confirm(`¿Borrar "${a.nombre}"? No se puede deshacer.`)) return;
+                      try {
+                        await llamar("borrarAdjunto", {clienteId: tel, id: a.id});
+                        pintarArchivos();
+                      } catch (e) {
+                        aviso(er, e.message || "No se pudo borrar.");
+                      }
+                    }}, "Borrar") : [])),
+                !lista.length ? h("p", {class: "nota"}, "No tiene archivos.") : [],
+                nota, elegir, subir,
+                h("p", {class: "nota"}, "PDF, JPG, PNG o WEBP, hasta 8 MB. Queda registro de quién los sube y los abre."),
+                er);
+          } catch (e) {
+            archivosCaja.replaceChildren(h("p", {class: "error"}, "No se pudieron cargar los archivos."));
+          }
+        };
+        pintarArchivos();
         const stat = (n, texto, alerta) => h("div", {class: "stat" + (alerta ? " alerta" : "")},
             h("b", {}, n), h("span", {}, texto));
 
@@ -3361,6 +3454,7 @@
               h("p", {class: "nota"}, "Todavía no cargó su nombre en el bot."),
             emp.obrasSociales ? h("div", {class: "ficha-sec"},
                 h("h3", {}, "Órdenes de obra social"), ordenesCaja) : [],
+            h("div", {class: "ficha-sec"}, h("h3", {}, "Archivos"), archivosCaja),
             h("div", {class: "ficha-sec"},
                 h("h3", {}, `Historial de ${et().turno.p}`),
                 turnos.length ? h("div", {class: "historial"}, turnos.slice(0, 15).map(
