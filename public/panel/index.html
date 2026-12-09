@@ -552,7 +552,7 @@
       getFirestore, collection, doc, getDoc, getDocs, addDoc, setDoc,
       updateDoc, deleteDoc, query, where, orderBy, limit, onSnapshot,
       Timestamp,
-      serverTimestamp,
+      serverTimestamp, increment,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import {
       getFunctions, httpsCallable,
@@ -1439,7 +1439,30 @@
         await updateDoc(doc(db, `empresas/${eid}/turnos/${t.id}`), datos);
       } catch (e) {
         alert("No se pudo actualizar: " + e.message);
+        return;
       }
+      if (estado === "asistio") {
+        const texto = await descontarOrden(t).catch(() => "");
+        if (texto) toast(texto);
+      }
+    };
+
+    // Al marcar "Asistió", descuenta una sesión de la orden vigente del paciente
+    // (la que vence primero) y la anota en el turno.
+    const descontarOrden = async (t) => {
+      if (!emp.obrasSociales || !t.clienteId) return "";
+      const ords = await getDocs(col(`clientes/${t.clienteId}/ordenes`));
+      const o = ords.docs.map((d) => ({ref: d.ref, ...d.data()}))
+          .filter((x) => x.sesiones > 0 && estadoOrden(x).ok)
+          .sort((a, b) => (a.vence || "9999").localeCompare(b.vence || "9999"))[0];
+      if (!o) return "";
+      await updateDoc(o.ref, {usadas: increment(1)});
+      await updateDoc(doc(db, `empresas/${eid}/turnos/${t.id}`),
+          {ordenId: o.ref.id, ordenNumero: o.numero});
+      const quedan = o.sesiones - (o.usadas || 0) - 1;
+      return quedan > 0 ?
+        `Orden ${o.numero}: quedan ${quedan} de ${o.sesiones} sesiones.` :
+        `Orden ${o.numero}: se usaron todas las sesiones.`;
     };
 
     const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
@@ -2985,9 +3008,13 @@
                       h("span", {class: "badge"}, est.texto),
                       o.sesiones && (o.usadas || 0) < o.sesiones ?
                         h("button", {class: "sec", onclick: async () => {
-                          await updateDoc(o.ref, {usadas: (o.usadas || 0) + 1});
+                          await updateDoc(o.ref, {usadas: increment(1)});
                           pintarOrdenes();
-                        }}, "Usó una") : [],
+                        }}, "Sumar uso") : [],
+                      (o.usadas || 0) > 0 ? h("button", {class: "sec", onclick: async () => {
+                        await updateDoc(o.ref, {usadas: increment(-1)});
+                        pintarOrdenes();
+                      }}, "Restar uso") : [],
                       h("button", {class: "sec", onclick: async () => {
                         await deleteDoc(o.ref);
                         pintarOrdenes();

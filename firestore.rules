@@ -64,7 +64,7 @@ service cloud.firestore {
           esSuyo(eid, resource.data.profesionalId)) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'estado', 'confirmadoAt', 'canceladoAt', 'canceladoPor',
-            'atendidoAt'
+            'atendidoAt', 'ordenId', 'ordenNumero'
           ]);
       }
 
@@ -100,6 +100,12 @@ service cloud.firestore {
             request.resource.data.get('nota', '').size() <= 120 &&
             request.resource.data.get('sesiones', 0) is number &&
             request.resource.data.get('usadas', 0) is number;
+          // Al marcar "Asistio" tambien un profesional descuenta la sesion.
+          allow update: if puede(eid) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['usadas']) &&
+            request.resource.data.usadas is number &&
+            request.resource.data.usadas >= 0;
           allow delete: if esOperativo(eid);
         }
       }
