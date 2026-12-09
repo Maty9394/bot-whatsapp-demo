@@ -639,6 +639,7 @@
       estadisticas: "M3 3v18h18M7 15l4-4 3 3 5-6",
       equipo: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
       probar: "M6 4l14 8-14 8z",
+      exportar: "M12 3v12M7 10l5 5 5-5M4 20h16",
     };
     const icono = (id) => {
       const el = h("span", {class: "ico"});
@@ -2518,6 +2519,120 @@
       }
     };
 
+    /* ---------- Exportar a Excel ---------- */
+    // Archivos .csv que abre Excel: separador ";" (el de Excel en español) y
+    // BOM para que se vean bien los acentos.
+    const celdaCsv = (v, telefono = false) => {
+      let t = v == null ? "" : String(v);
+      // Los nombres y notas los escriben terceros: una celda que empieza con
+      // = + - @ se tomaría como fórmula al abrirla en Excel.
+      if (!telefono && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    // "5492236123456" -> "+54 9 2236 123456": con espacios Excel lo deja como texto.
+    const telLindo = (n) => {
+      const d = String(n || "").replace(/\D/g, "");
+      if (!d) return "";
+      const m = d.match(/^(54)(9)?(\d{3,4})(\d{6,7})$/);
+      return m ? `+${m[1]} ${m[2] ? m[2] + " " : ""}${m[3]} ${m[4]}` : `+${d.slice(0, 2)} ${d.slice(2)}`;
+    };
+    const descargarCsv = (nombre, filas) => {
+      const texto = "\uFEFF" + filas.map((f) => f.map((c) =>
+        celdaCsv(c.v ?? c, c.tel === true)).join(";")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([texto], {type: "text/csv;charset=utf-8"}));
+      const a = h("a", {href: url, download: nombre});
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const T = (v) => ({v: telLindo(v), tel: true});
+    const fechaCorta = (ts) => ts ? ts.toDate().toLocaleDateString("es-AR", {
+      day: "2-digit", month: "2-digit", year: "numeric", timeZone: emp.zonaHoraria,
+    }) : "";
+    const MAX_EXPORTAR = 5000;
+
+    const vistaExportar = (el) => {
+      const hoyD = new Date();
+      const desde = h("input", {type: "date",
+        value: iso(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1))});
+      const hasta = h("input", {type: "date", value: iso(hoyD)});
+      const msgP = h("p", {role: "status"});
+      const msgT = h("p", {role: "status"});
+
+      const exportarPacientes = async () => {
+        msgP.textContent = "";
+        try {
+          const snap = await getDocs(col("clientes"));
+          const filas = [[cap(et().cliente.s), "Teléfono", "DNI", "Email", "Obra social",
+            "Afiliado", "Contacto de emergencia", "Tel. de emergencia", "Notas", "Alta"]];
+          snap.docs.map((d) => ({id: d.id, ...d.data()}))
+              .sort((a, b) => (a.nombre || "").localeCompare(b.nombre || "", "es"))
+              .forEach((c) => filas.push([c.nombre || "", T(c.telefono || c.id), c.dni || "",
+                c.email || "", c.obraSocial || "", c.afiliado || "", c.emergenciaNombre || "",
+                T(c.emergenciaTel), c.notas || "", fechaCorta(c.creadoAt)]));
+          descargarCsv(`${et().cliente.p}-${iso(new Date())}.csv`, filas);
+          aviso(msgP, `Listo: ${filas.length - 1} ${et().cliente.p} exportados.`, true);
+        } catch (e) {
+          aviso(msgP, "No se pudo exportar: " + e.message);
+        }
+      };
+
+      const exportarTurnos = async () => {
+        msgT.textContent = "";
+        if (!desde.value || !hasta.value || desde.value > hasta.value) {
+          return aviso(msgT, "Elegí un rango de fechas válido.");
+        }
+        try {
+          const ini = new Date(`${desde.value}T00:00:00`);
+          const fin = new Date(`${hasta.value}T00:00:00`);
+          fin.setDate(fin.getDate() + 1);
+          const [ts, cs] = await Promise.all([
+            getDocs(query(col("turnos"), ...soloMios(),
+                where("inicio", ">=", Timestamp.fromDate(ini)),
+                where("inicio", "<", Timestamp.fromDate(fin)),
+                orderBy("inicio"), limit(MAX_EXPORTAR + 1))),
+            getDocs(col("clientes")),
+          ]);
+          const cli = new Map(cs.docs.map((d) => [d.id, d.data()]));
+          const cortado = ts.docs.length > MAX_EXPORTAR;
+          const filas = [["Fecha", "Hora", cap(et().cliente.s), "Teléfono", cap(et().profesional.s),
+            cap(et().servicio.s), "Estado", "Origen", "Sobreturno", "Precio", "Cobrado",
+            "Monto cobrado", "Medio de pago"]];
+          ts.docs.slice(0, MAX_EXPORTAR).map((d) => d.data()).forEach((t) => filas.push([
+            fechaCorta(t.inicio), hora(t.inicio), cli.get(t.clienteId)?.nombre || "",
+            T(t.clienteId), t.profesionalNombre || "", t.servicioNombre || "",
+            ETIQUETA[t.estado] || t.estado || "", t.origen || "",
+            t.sobreturno ? "Sí" : "No", t.precio ?? "", t.pagado ? "Sí" : "No",
+            t.pagado ? t.pagoMonto ?? "" : "", t.pagado ? t.pagoMedio || "" : ""]));
+          descargarCsv(`${et().turno.p}-${desde.value}_a_${hasta.value}.csv`, filas);
+          aviso(msgT, cortado ?
+            `Se exportaron los primeros ${MAX_EXPORTAR}. Achicá el rango de fechas para el resto.` :
+            `Listo: ${filas.length - 1} ${et().turno.p} exportados.`, !cortado);
+        } catch (e) {
+          aviso(msgT, "No se pudo exportar: " + e.message);
+        }
+      };
+
+      el.replaceChildren(
+          h("h2", {}, "Exportar a Excel"),
+          h("p", {class: "nota"}, "Descargás un archivo que abre Excel o Google Sheets. " +
+            `Tiene datos personales de tus ${et().cliente.p}: guardalo en un lugar seguro y ` +
+            "no lo compartas por canales abiertos."),
+          h("div", {class: "card"},
+              h("h2", {}, cap(et().cliente.p)),
+              h("p", {class: "nota"}, "Todos, con teléfono, DNI, email, obra social y notas."),
+              h("button", {onclick: exportarPacientes}, `Descargar ${et().cliente.p}`),
+              msgP),
+          h("div", {class: "card"},
+              h("h2", {}, cap(et().turno.p)),
+              h("p", {class: "nota"}, "Con estado, origen y cobro de cada uno, para el rango elegido."),
+              h("div", {class: "fila"},
+                  h("label", {}, "Desde", desde), h("label", {}, "Hasta", hasta)),
+              h("button", {onclick: exportarTurnos}, `Descargar ${et().turno.p}`),
+              msgT));
+    };
+
     /* ---------- Ficha del cliente ---------- */
     const fmtFecha = (ts) => ts.toDate().toLocaleDateString("es-AR", {
       day: "2-digit", month: "2-digit", timeZone: emp.zonaHoraria,
@@ -3679,6 +3794,7 @@
         ["espera", "Lista de espera", vistaEspera],
         ["gestion", "Gestión", vistaGestion],
         ["estadisticas", "Estadísticas", vistaEstadisticas],
+        ["exportar", "Exportar", vistaExportar],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["equipo", "Equipo", vistaEquipo],
       ];
@@ -3702,7 +3818,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente", "probar", "espera"].includes(id));
+          "obras", "asistente", "probar", "espera", "exportar"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
