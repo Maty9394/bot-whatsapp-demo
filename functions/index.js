@@ -12,6 +12,7 @@ const {CLAVE: CLAVE_IA, probar} = require("./ia");
 const {enviarRecordatorios} = require("./recordatorios");
 const {enviarRecontactos} = require("./recontacto");
 const {enviarEncuestas} = require("./encuestas");
+const {exigir2fa} = require("./acceso");
 const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
@@ -142,6 +143,7 @@ exports.renovarSeries = onSchedule({
 exports.crearEmpresa = onCall(async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   const yo = await db.doc(`usuarios/${uid}`).get();
   if (yo.data()?.rol !== "superadmin") {
     throw new HttpsError("permission-denied", "No tenés permiso.");
@@ -159,6 +161,7 @@ exports.crearEmpresa = onCall(async (req) => {
 exports.accesoAdmin = onCall(async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   const yo = await db.doc(`usuarios/${uid}`).get();
   if (yo.data()?.rol !== "superadmin") {
     throw new HttpsError("permission-denied", "No tenés permiso.");
@@ -176,6 +179,7 @@ exports.accesoAdmin = onCall(async (req) => {
 exports.enviarMensaje = onCall({secrets: [TOKEN]}, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   try {
     return await enviarComoAgente(db, uid, req.data || {});
   } catch (e) {
@@ -187,9 +191,19 @@ exports.enviarMensaje = onCall({secrets: [TOKEN]}, async (req) => {
 
 // Funciones del panel para agendar, mover y cancelar turnos. Avisan al
 // cliente por WhatsApp, por eso necesitan el token.
+// Administradores y superadmin: solo con sesión que pasó por el segundo paso.
+const con2fa = async (uid, req) => {
+  try {
+    await exigir2fa(db, uid, req.auth.token);
+  } catch (e) {
+    throw new HttpsError(e.http, e.message);
+  }
+};
+
 const delPanel = (fn) => onCall({secrets: [TOKEN]}, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   try {
     return await fn(db, uid, req.data || {});
   } catch (e) {
@@ -231,6 +245,7 @@ exports.webReservar = publica(reservaWeb.reservar, [TOKEN]);
 const delEquipo = (fn) => onCall(async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   try {
     return await fn(db, getAuth(), uid, req.data || {});
   } catch (e) {
@@ -252,6 +267,7 @@ exports.eliminarEmpresa = delEquipo(borrado.eliminarEmpresa);
 exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   try {
     return await probar(db, uid, req.data || {});
   } catch (e) {
@@ -266,6 +282,7 @@ exports.probarAsistente = onCall({secrets: [CLAVE_IA]}, async (req) => {
 const delSimulador = (fn) => onCall({secrets: [CLAVE_IA]}, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  await con2fa(uid, req);
   try {
     return await fn(db, uid, req.data || {});
   } catch (e) {
