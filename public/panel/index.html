@@ -544,7 +544,8 @@
     import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
-      sendPasswordResetEmail,
+      sendPasswordResetEmail, sendEmailVerification, multiFactor,
+      getMultiFactorResolver, TotpMultiFactorGenerator,
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import {
       getFirestore, collection, doc, getDoc, getDocs, addDoc, setDoc,
@@ -718,6 +719,9 @@
           try {
             await signInWithEmailAndPassword(auth, email.value, pass.value);
           } catch (err) {
+            if (err.code === "auth/multi-factor-auth-required") {
+              return pedirSegundoFactor(err, error);
+            }
             aviso(error, "Email o contraseña incorrectos.");
           }
         },
@@ -731,6 +735,110 @@
       h("p", {class: "nota", style: "margin:0"}, BAJADA),
       email, pass, h("button", {type: "submit"}, "Ingresar"), olvido, error);
       $app.append(form);
+    };
+
+    // Segundo paso del ingreso: código de la app autenticadora (TOTP).
+    const pedirSegundoFactor = (err, error) => {
+      const resolver = getMultiFactorResolver(auth, err);
+      const hint = resolver.hints.find((x) =>
+        x.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+      if (!hint) return aviso(error, "No se pudo verificar el segundo paso.");
+      const codigo = h("input", {inputmode: "numeric", maxlength: 6,
+        autocomplete: "one-time-code", placeholder: "Código de 6 dígitos"});
+      const ok = h("button", {type: "button", onclick: async () => {
+        error.textContent = "";
+        try {
+          await resolver.resolveSignIn(TotpMultiFactorGenerator
+              .assertionForSignIn(hint.uid, codigo.value.trim()));
+        } catch (e) {
+          aviso(error, "El código no es correcto. Probá con el que muestra ahora la app.");
+        }
+      }}, "Verificar");
+      error.before(h("p", {class: "nota"},
+          "Abrí tu app autenticadora y escribí el código de 6 dígitos."),
+      codigo, ok);
+    };
+
+    // Verificación en dos pasos: activar o desactivar desde el panel.
+    const vistaSeguridad = () => {
+      const user = auth.currentUser;
+      const msg = h("p", {role: "alert"});
+      const cuerpo = h("div", {});
+      let cerrar = () => {};
+      const dibujar = () => {
+        const activos = multiFactor(user).enrolledFactors
+            .filter((f) => f.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+        if (activos.length) {
+          cuerpo.replaceChildren(
+              h("p", {}, "La verificación en dos pasos está ", h("strong", {}, "activada"),
+                  ". Al ingresar vas a necesitar el código de tu app autenticadora."),
+              h("button", {class: "peligro", onclick: async () => {
+                if (!confirm("¿Desactivar la verificación en dos pasos?")) return;
+                try {
+                  await multiFactor(user).unenroll(activos[0]);
+                  aviso(msg, "Desactivada.", true);
+                  dibujar();
+                } catch (e) {
+                  aviso(msg, e.code === "auth/requires-recent-login" ?
+                    "Por seguridad, cerrá sesión, volvé a entrar y probá de nuevo." :
+                    "No se pudo desactivar: " + e.message);
+                }
+              }}, "Desactivar"));
+          return;
+        }
+        cuerpo.replaceChildren(
+            h("p", {}, "Suma un código de tu celular al ingresar, además de la contraseña. " +
+              "Protege los datos de tus pacientes aunque alguien conozca tu clave."),
+            h("button", {onclick: iniciar}, "Activar verificación en dos pasos"));
+      };
+      const iniciar = async () => {
+        msg.textContent = "";
+        try {
+          const sesion = await multiFactor(user).getSession();
+          const secreto = await TotpMultiFactorGenerator.generateSecret(sesion);
+          const url = secreto.generateQrCodeUrl(user.email || "usuario", MARCA);
+          const codigo = h("input", {inputmode: "numeric", maxlength: 6,
+            placeholder: "Código de 6 dígitos", autocomplete: "one-time-code"});
+          cuerpo.replaceChildren(
+              h("p", {}, "1. Instalá una app autenticadora (Google Authenticator, Authy, " +
+                "Microsoft Authenticator)."),
+              h("p", {}, "2. Desde el celular, tocá este enlace para agregarla, o escribí " +
+                "la clave a mano en la app:"),
+              h("p", {}, h("a", {href: url}, "Agregar a mi app autenticadora")),
+              h("code", {style: "display:block;word-break:break-all;margin:6px 0"},
+                  secreto.secretKey),
+              h("p", {}, "3. Escribí acá el código que muestra la app:"),
+              codigo,
+              h("button", {onclick: async () => {
+                try {
+                  await multiFactor(user).enroll(TotpMultiFactorGenerator
+                      .assertionForEnrollment(secreto, codigo.value.trim()),
+                  "App autenticadora");
+                  aviso(msg, "Verificación en dos pasos activada.", true);
+                  dibujar();
+                } catch (e) {
+                  aviso(msg, "El código no es correcto. Probá con el que muestra ahora la app.");
+                }
+              }}, "Confirmar"));
+        } catch (e) {
+          if (e.code === "auth/unverified-email") {
+            try { await sendEmailVerification(user); } catch (x) { /* se informa igual */ }
+            aviso(msg, "Primero tenés que verificar tu email. Te mandamos un enlace; " +
+              "abrilo y después volvé a intentar.");
+          } else if (e.code === "auth/requires-recent-login") {
+            aviso(msg, "Por seguridad, cerrá sesión, volvé a entrar y probá de nuevo.");
+          } else if (e.code === "auth/operation-not-allowed") {
+            aviso(msg, "La verificación en dos pasos todavía no está habilitada en este " +
+              "sistema. Avisale a quien lo administra.");
+          } else {
+            aviso(msg, "No se pudo iniciar: " + e.message);
+          }
+        }
+      };
+      dibujar();
+      cerrar = modal("Verificación en dos pasos", cuerpo, msg,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cerrar")));
     };
 
     /* ---------- Superadmin: empresas ---------- */
@@ -1089,6 +1197,7 @@
               h("div", {class: "pie-lat"},
                   ultima ? h("button", {onclick: () => entrarEmpresa(ultima).catch(() => vistaSuper())},
                       "Ir al panel →") : [],
+                  h("button", {onclick: () => vistaSeguridad()}, "Seguridad"),
                   h("button", {onclick: () => signOut(auth)}, "Salir"))),
           h("main", {class: "principal"},
               h("div", {class: "arriba"}, h("h1", {}, "Empresas"),
@@ -3560,6 +3669,7 @@
               h("div", {class: "pie-lat"}, avisosNav,
                   esSuper ? h("button", {onclick: () => vistaSuper()},
                       "Super admin") : [],
+                  h("button", {onclick: () => vistaSeguridad()}, "Seguridad"),
                   h("button", {onclick: () => signOut(auth)}, "Salir"))),
           h("main", {class: "principal"},
               h("div", {class: "arriba"}, titulo,
