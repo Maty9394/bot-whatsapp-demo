@@ -244,6 +244,26 @@
     .ficha-cab small { color: var(--tenue); display: block; }
     .pagina-ficha { max-width: 420px; margin-top: 16px; }
 
+    /* Lista a la izquierda y detalle al costado (Pacientes, Equipo) */
+    .maestro { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+    .md-lado { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+    .md-volver { display: none; margin-bottom: 10px; }
+    .md-detalle:empty::before {
+      content: "Elegí un elemento de la lista para ver el detalle."; display: block;
+      color: var(--tenue); text-align: center; padding: 28px 16px;
+      border: 1px dashed var(--linea); border-radius: var(--radio); background: var(--papel);
+    }
+    .md-grupo { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 18px 0 8px; font-size: .86rem; font-weight: 650; color: var(--tenue); }
+    .md-grupo:first-child { margin-top: 0; }
+    .md-lista .cliente-fila { width: 100%; }
+    .cliente-fila.sel { border-color: var(--marca); background: var(--marca-suave); }
+    @media (max-width: 900px) {
+      .maestro { grid-template-columns: 1fr; }
+      .md-lado { display: none; position: fixed; inset: 0; z-index: 30; max-height: none; background: var(--fondo); padding: 16px; overflow-y: auto; }
+      .maestro.abierto .md-lado { display: block; }
+      .md-volver { display: inline-block; }
+    }
+
     /* Chats */
     #app.ancho { max-width: 1200px; }
     .chats {
@@ -2038,9 +2058,11 @@
     };
     // Equipo: los profesionales (con sus horarios y su acceso al sistema) y,
     // aparte, quienes administran o atienden la recepción.
-    const vistaEquipo = async (el) => {
+    let selEquipo = null;
+    const vistaEquipo = async (el, recarga = false) => {
+      if (!recarga) selEquipo = null;
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
-      const recargar = () => vistaEquipo(el);
+      const recargar = () => vistaEquipo(el, true);
       try {
         const [ps, ss, eq] = await Promise.all([
           getDocs(col("profesionales")), getDocs(col("servicios")),
@@ -2111,7 +2133,7 @@
         seccionBloqueos(ps.docs, seccionBloq);
 
         // Administración y recepción.
-        const filas = otros.map((m) => {
+        const detalleMiembro = (m) => {
           const rolSel = h("select", {}, ["admin", "recepcion"].map((k) =>
             h("option", {value: k, selected: k === m.rol}, ROLES_TXT[k])));
           return h("div", {class: "card fila-equipo"},
@@ -2128,7 +2150,7 @@
                 }
               }}, "Guardar"),
               h("button", {class: "peligro", onclick: () => quitar(m)}, "Quitar"));
-        });
+        };
         const nombre = h("input", {maxlength: 60, autocomplete: "off"});
         const email = h("input", {type: "email", autocomplete: "off"});
         const pass = h("input", {type: "text", autocomplete: "new-password",
@@ -2149,37 +2171,70 @@
             agregar.disabled = false;
           }
         });
-
-        el.replaceChildren(
-            h("h2", {}, `${cap(et().profesional.p)} y horarios`),
-            ...ps.docs.map(bloque),
-            h("button", {class: "sec", onclick: async () => {
-              try {
-                await addDoc(col("profesionales"), {
-                  nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
-                  serviciosIds: [], horarios: [], activo: true,
-                });
-                recargar();
-              } catch (e) {
-                aviso(msg, "No se pudo agregar: " + e.message);
-              }
-            }}, `Agregar ${et().profesional.s}`),
-            msg,
-            h("p", {class: "nota"},
-                "Los cambios se aplican al instante en el bot. Sin " +
-                `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}. ` +
-                `Cada ${et().profesional.s} con acceso ve solo su agenda y sus ${et().cliente.p}.`),
-            seccionBloq,
-            h("h2", {style: "margin-top:26px"}, "Administración y recepción"),
+        const formAgregar = () => h("div", {class: "card"},
+            h("h3", {}, "Agregar a alguien"),
             h("p", {class: "nota"},
                 "Administrador: todo. Recepción: agenda, chats, " + et().cliente.p + " y cobros."),
-            ...filas,
-            h("div", {class: "card", style: "margin-top:12px"},
-                h("h3", {}, "Agregar a alguien"),
-                h("label", {}, "Nombre (opcional)", nombre),
-                h("label", {}, "Email", email),
-                h("label", {}, "Contraseña inicial", pass),
-                h("label", {}, "Rol", rolN), err, agregar));
+            h("label", {}, "Nombre (opcional)", nombre),
+            h("label", {}, "Email", email),
+            h("label", {}, "Contraseña inicial", pass),
+            h("label", {}, "Rol", rolN), err, agregar);
+
+        // Lista a la izquierda, detalle al costado.
+        const filas = new Map();
+        const M = maestro();
+        const elegir = (clave) => {
+          selEquipo = clave;
+          filas.forEach((f, k) => f.btn.classList.toggle("sel", k === clave));
+          M.abrir(filas.get(clave).detalle());
+        };
+        const fila = (clave, titulo, sub, pills, detalle) => {
+          const btn = h("button", {class: "cliente-fila", onclick: () => elegir(clave)},
+              h("div", {class: "cf-nom"}, h("strong", {}, titulo),
+                  sub ? h("small", {}, sub) : []),
+              h("div", {class: "cf-datos"}, ...pills));
+          filas.set(clave, {btn, detalle});
+          return btn;
+        };
+        const nuevoProf = async () => {
+          try {
+            const r = await addDoc(col("profesionales"), {
+              nombre: `Nuevo ${et().profesional.s}`, especialidad: "",
+              serviciosIds: [], horarios: [], activo: true,
+            });
+            selEquipo = "p:" + r.id;
+            recargar();
+          } catch (e) {
+            aviso(msg, "No se pudo agregar: " + e.message);
+          }
+        };
+        const lista = h("div", {},
+            h("div", {class: "md-grupo"}, cap(et().profesional.p),
+                h("button", {class: "sec", onclick: nuevoProf}, `+ ${cap(et().profesional.s)}`)),
+            ...ps.docs.map((d) => {
+              const p = d.data();
+              const m = deProf.get(d.id);
+              return fila("p:" + d.id, p.nombre || "Sin nombre", p.especialidad || "",
+                  [p.activo === false ? h("span", {class: "pill mal"}, "Inactivo") : [],
+                    m ? h("span", {class: "pill ok"}, "Con acceso") :
+                      h("span", {class: "pill"}, "Sin acceso")], () => bloque(d));
+            }),
+            ps.empty ? h("p", {class: "vacio"}, `Todavía no cargaste ${et().profesional.p}.`) : [],
+            h("div", {class: "md-grupo"}, "Administración y recepción",
+                h("button", {class: "sec", onclick: () => elegir("agregar")}, "+ Persona")),
+            ...otros.map((m) => fila("m:" + m.uid, m.nombre || m.email,
+                m.nombre ? m.email : "", [h("span", {class: "pill"}, ROLES_TXT[m.rol] || m.rol)],
+                () => detalleMiembro(m))),
+            h("div", {class: "md-grupo"}, "Agenda"),
+            fila("bloqueos", "Bloqueos de agenda", "Vacaciones y días sin atención", [],
+                () => seccionBloq));
+        filas.set("agregar", {btn: h("span", {}), detalle: formAgregar});
+        M.raiz.querySelector(".md-lista").append(lista, h("p", {class: "nota", style: "margin-top:14px"},
+            "Los cambios se aplican al instante en el bot. Sin " +
+            `${et().servicio.p} o sin horarios no se ofrecen ${et().turno.p}. ` +
+            `Cada ${et().profesional.s} con acceso ve solo su agenda y sus ${et().cliente.p}.`));
+        el.replaceChildren(M.raiz, msg);
+        if (selEquipo && filas.has(selEquipo)) elegir(selEquipo);
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
@@ -2942,6 +2997,23 @@
       if (o.sesiones && (o.usadas || 0) >= o.sesiones) return {ok: false, texto: "Agotada"};
       if (o.vence && o.vence < iso(new Date())) return {ok: false, texto: "Vencida"};
       return {ok: true, texto: "Vigente"};
+    };
+
+    // Lista a la izquierda y detalle al costado. En pantallas angostas el detalle
+    // se abre a pantalla completa con un botón para volver.
+    const maestro = (...izquierda) => {
+      const detalle = h("div", {class: "md-detalle"});
+      const raiz = h("div", {class: "maestro"});
+      const volver = h("button", {class: "sec md-volver",
+        onclick: () => raiz.classList.remove("abierto")}, "← Volver");
+      raiz.append(h("div", {class: "md-lista"}, ...izquierda),
+          h("div", {class: "md-lado"}, volver, detalle));
+      const abrir = (...contenido) => {
+        detalle.replaceChildren(...contenido);
+        raiz.classList.add("abierto");
+        document.querySelector(".md-lado")?.scrollTo?.(0, 0);
+      };
+      return {raiz, abrir, cerrar: () => raiz.classList.remove("abierto")};
     };
 
     // Borrado definitivo de un paciente: ficha, turnos, packs, órdenes y chats.
@@ -4143,11 +4215,11 @@
         const grupos = GRUPOS();
         let activo = "todos";
         let texto = "";
+        let telSel = null;
 
         const chips = h("div", {class: "chips"});
         const explica = h("p", {class: "nota"});
         const lista = h("div", {});
-        const ficha = h("div", {});
         const buscar = h("input", {type: "search",
           placeholder: "Buscar por nombre o teléfono"});
 
@@ -4171,11 +4243,14 @@
                 b.ausente - a.ausente :
                 (b.ultimo || b.proximo || 0) - (a.ultimo || a.proximo || 0));
           lista.replaceChildren(...(items.length ? items.map((x) =>
-            h("button", {class: "cliente-fila", onclick: async () => {
-              ficha.replaceChildren(h("div", {class: "card pagina-ficha"},
-                  await fichaCliente(x.tel, (tel) => irA("chats", tel))));
-              ficha.scrollIntoView({behavior: "smooth", block: "nearest"});
-            }},
+            h("button", {class: "cliente-fila" + (x.tel === telSel ? " sel" : ""),
+              onclick: async (ev) => {
+                telSel = x.tel;
+                lista.querySelectorAll(".sel").forEach((n) => n.classList.remove("sel"));
+                ev.currentTarget.classList.add("sel");
+                M.abrir(h("div", {class: "card"},
+                    await fichaCliente(x.tel, (tel) => irA("chats", tel))));
+              }},
             h("div", {class: "cf-nom"}, h("strong", {}, nombreOTel(x.nombre, x.tel)),
                 h("small", {}, `+${x.tel}`)),
             h("div", {class: "cf-datos"},
@@ -4188,8 +4263,8 @@
         };
         buscar.addEventListener("input", () => { texto = buscar.value.trim(); pintar(); });
 
-        el.replaceChildren(
-            h("h2", {}, cap(et().cliente.p)), buscar, chips, explica, lista, ficha);
+        const M = maestro(buscar, chips, explica, lista);
+        el.replaceChildren(M.raiz);
         pintar();
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
