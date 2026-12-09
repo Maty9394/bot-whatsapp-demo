@@ -948,6 +948,7 @@
         h("option", {value: k, selected: k === (e.rubro || "otro")}, n)));
       const obras = h("input", {type: "checkbox", checked: e.obrasSociales === true});
       const salasOn = h("input", {type: "checkbox", checked: e.salas === true});
+      const gcalOn = h("input", {type: "checkbox", checked: e.googleCalendar === true});
       const zona = h("input", {value: e.zonaHoraria || "America/Argentina/Buenos_Aires"});
       const bienvenida = h("textarea", {rows: 4, maxlength: 600}, e.bienvenida || "");
       const err = h("p", {role: "alert"});
@@ -977,6 +978,7 @@
           nombre: n, direccion: direccion.value.trim(),
           zonaHoraria: zona.value.trim(), obrasSociales: obras.checked,
           salas: salasOn.checked,
+          googleCalendar: gcalOn.checked,
           bienvenida: texto,
         };
         if (rubro.value !== (e.rubro || "otro")) {
@@ -1008,6 +1010,7 @@
               h("label", {}, "Zona horaria", zona)),
           h("label", {class: "chk"}, obras, "Mostrar obras sociales"),
           h("label", {class: "chk"}, salasOn, "Usa salas o recursos compartidos"),
+          h("label", {class: "chk"}, gcalOn, "Permite conectar Google Calendar"),
           h("label", {}, "Mensaje de bienvenida del bot", bienvenida),
           h("p", {class: "nota"}, "Cambiar el rubro actualiza cómo se llaman los " +
             "turnos, profesionales y clientes. No toca los datos ya cargados."),
@@ -2047,6 +2050,40 @@
       liqTipo.addEventListener("change", ajustarLiq);
       ajustarLiq();
 
+      const bloqueGoogle = () => {
+        if (emp.googleCalendar !== true) return [];
+        const estado = h("p", {class: "nota"});
+        const boton = h("button", {class: "sec"});
+        const pintar = (conectado, correo) => {
+          estado.textContent = conectado ?
+            `Los turnos de ${p.nombre || "este profesional"} se copian a su Google Calendar${correo ? " (" + correo + ")" : ""}.` :
+            "Sin conectar. Los turnos no se copian a ningún calendario.";
+          boton.textContent = conectado ? "Desconectar Google Calendar" : "Conectar Google Calendar";
+          boton.onclick = async () => {
+            boton.disabled = true;
+            try {
+              if (conectado) {
+                await httpsCallable(fns, "desconectarGoogle")({
+                  profesionalId: d.id, empresaId: eid});
+                conectado = false;
+                pintar(false, "");
+              } else {
+                const r = await httpsCallable(fns, "iniciarGoogle")({
+                  profesionalId: d.id, empresaId: eid,
+                  origen: location.origin});
+                location.href = r.data.url;
+                return;
+              }
+            } catch (x) {
+              aviso(msg, "No se pudo: " + x.message);
+            }
+            boton.disabled = false;
+          };
+        };
+        pintar(p.gcalConectado === true, p.gcalEmail);
+        return h("div", {}, h("strong", {}, "Google Calendar"), estado, boton);
+      };
+
       return h("div", {class: "card prof"},
           h("div", {class: "dos"},
               h("label", {}, "Nombre", nombre),
@@ -2068,6 +2105,7 @@
                 h("div", {class: "dia"},
                     h("label", {class: "chk"}, x.chk, x.etiqueta),
                     x.desde, x.hasta)))),
+          bloqueGoogle(),
           h("div", {class: "acciones"},
               h("button", {onclick: async () => {
                 const horarios = [];
@@ -4762,6 +4800,13 @@
       }
       cacheClientes.clear();
       vistaPanel();
+      // Vuelta desde Google: avisa si se conectó el calendario.
+      const g = new URLSearchParams(location.search).get("google");
+      if (g) {
+        history.replaceState(null, "", location.pathname);
+        toast(g === "ok" ? "Google Calendar conectado ✓" :
+          "No se pudo conectar Google Calendar. Probá de nuevo.");
+      }
     };
 
     /* ---------- Arranque ---------- */

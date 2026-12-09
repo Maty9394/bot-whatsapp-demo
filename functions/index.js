@@ -14,6 +14,8 @@ const {enviarRecontactos} = require("./recontacto");
 const {enviarEncuestas} = require("./encuestas");
 const {exigir2fa} = require("./acceso");
 const adjuntos = require("./adjuntos");
+const gcal = require("./gcal");
+const {onDocumentWritten} = require("firebase-functions/v2/firestore");
 const {getStorage} = require("firebase-admin/storage");
 const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
@@ -318,3 +320,44 @@ exports.verAdjunto = delPanel((db, uid, d) =>
   adjuntos.ver(db, bucket(), uid, d), GRANDE);
 exports.borrarAdjunto = delPanel((db, uid, d) =>
   adjuntos.borrar(db, bucket(), uid, d));
+
+// Google Calendar por profesional. El cliente OAuth y la clave que cifra los
+// tokens se cargan como secretos (ver docs/GOOGLE_CALENDAR.md).
+const G_ID = defineSecret("GOOGLE_CLIENT_ID");
+const G_SECRET = defineSecret("GOOGLE_CLIENT_SECRET");
+const G_CLAVE = defineSecret("GOOGLE_TOKEN_KEY");
+const gdeps = () => ({
+  fetch: (...a) => fetch(...a),
+  clientId: G_ID.value(),
+  clientSecret: G_SECRET.value(),
+  claveToken: G_CLAVE.value(),
+});
+const GSEC = {secrets: [TOKEN, G_ID, G_SECRET, G_CLAVE]};
+exports.iniciarGoogle = delPanel((db, uid, d) =>
+  gcal.iniciar(db, gdeps(), uid, d), GSEC);
+exports.desconectarGoogle = delPanel((db, uid, d) =>
+  gcal.desconectar(db, gdeps(), uid, d), GSEC);
+
+exports.googleCallback = onRequest({secrets: [G_ID, G_SECRET, G_CLAVE]},
+    async (req, res) => {
+      try {
+        const destino = await gcal.volver(db, gdeps(), req.query || {});
+        if (!destino) return res.status(400).send("Solicitud inválida.");
+        return res.redirect(302, destino);
+      } catch (e) {
+        logger.error("Error en googleCallback", {message: e.message});
+        return res.status(500).send("No se pudo conectar con Google.");
+      }
+    });
+
+exports.calendarioDeTurnos = onDocumentWritten(
+    {document: "empresas/{eid}/turnos/{id}",
+      secrets: [G_ID, G_SECRET, G_CLAVE]},
+    async (ev) => {
+      try {
+        await gcal.sincronizar(db, gdeps(), ev.params.eid, ev.params.id,
+            ev.data.before.data(), ev.data.after.data());
+      } catch (e) {
+        logger.error("Error al sincronizar con Google", {message: e.message});
+      }
+    });

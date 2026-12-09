@@ -29,6 +29,10 @@
     ],
     "rewrites": [
       {
+        "source": "/google/callback",
+        "function": "googleCallback"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
