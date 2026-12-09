@@ -129,6 +129,17 @@ service cloud.firestore {
         }
       }
 
+      // Salas o recursos compartidos: las administra el administrador.
+      match /salas/{id} {
+        allow read: if puede(eid);
+        allow create, update: if esAdmin(eid) &&
+          request.resource.data.keys().hasOnly(['nombre', 'activa', 'creadoAt']) &&
+          request.resource.data.nombre is string &&
+          request.resource.data.nombre.size() > 0 &&
+          request.resource.data.nombre.size() <= 40;
+        allow delete: if esAdmin(eid);
+      }
+
       match /profesionales/{id} {
         allow read: if puede(eid);
         allow write: if esAdmin(eid);

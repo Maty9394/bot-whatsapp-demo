@@ -933,6 +933,7 @@
       const rubro = h("select", {}, Object.entries(RUBROS).map(([k, [n]]) =>
         h("option", {value: k, selected: k === (e.rubro || "otro")}, n)));
       const obras = h("input", {type: "checkbox", checked: e.obrasSociales === true});
+      const salasOn = h("input", {type: "checkbox", checked: e.salas === true});
       const zona = h("input", {value: e.zonaHoraria || "America/Argentina/Buenos_Aires"});
       const bienvenida = h("textarea", {rows: 4, maxlength: 600}, e.bienvenida || "");
       const err = h("p", {role: "alert"});
@@ -961,6 +962,7 @@
         const datos = {
           nombre: n, direccion: direccion.value.trim(),
           zonaHoraria: zona.value.trim(), obrasSociales: obras.checked,
+          salas: salasOn.checked,
           bienvenida: texto,
         };
         if (rubro.value !== (e.rubro || "otro")) {
@@ -991,6 +993,7 @@
               h("label", {}, "Rubro", rubro),
               h("label", {}, "Zona horaria", zona)),
           h("label", {class: "chk"}, obras, "Mostrar obras sociales"),
+          h("label", {class: "chk"}, salasOn, "Usa salas o recursos compartidos"),
           h("label", {}, "Mensaje de bienvenida del bot", bienvenida),
           h("p", {class: "nota"}, "Cambiar el rubro actualiza cómo se llaman los " +
             "turnos, profesionales y clientes. No toca los datos ya cargados."),
@@ -1945,11 +1948,14 @@
       [5, "Viernes"], [6, "Sábado"], [7, "Domingo"],
     ];
 
-    const tarjetaProfesional = (d, servicios) => {
+    const tarjetaProfesional = (d, servicios, salas = []) => {
       const p = d.data();
       const nombre = h("input", {value: p.nombre || ""});
       const esp = h("input", {value: p.especialidad || ""});
       const activo = h("input", {type: "checkbox", checked: p.activo !== false});
+      const salaSel = h("select", {},
+          h("option", {value: ""}, "Sin sala"),
+          salas.map((x) => h("option", {value: x.id, selected: x.id === p.salaId}, x.data().nombre)));
       const servs = servicios.map((s) => ({
         id: s.id,
         chk: h("input", {
@@ -1990,6 +1996,7 @@
               h("label", {}, "Nombre", nombre),
               h("label", {}, "Especialidad o rol", esp)),
           h("label", {class: "chk"}, activo, "Activo (aparece para reservar)"),
+          salas.length ? h("label", {}, "Sala donde atiende", salaSel) : [],
           h("div", {class: "dos"},
               h("label", {}, "Cómo se liquida", liqTipo),
               h("label", {}, liqEtiqueta, liqValor)),
@@ -2032,6 +2039,7 @@
                     nombre: nombre.value.trim(),
                     especialidad: esp.value.trim(),
                     activo: activo.checked,
+                    ...(salas.length ? {salaId: salaSel.value} : {}),
                     liquidacion,
                     serviciosIds: servs.filter((s) => s.chk.checked).map((s) => s.id),
                     horarios,
@@ -2143,10 +2151,12 @@
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
       const recargar = () => vistaEquipo(el, true);
       try {
-        const [ps, ss, eq] = await Promise.all([
+        const [ps, ss, eq, sl] = await Promise.all([
           getDocs(col("profesionales")), getDocs(col("servicios")),
           llamar("listarEquipo", {}),
+          emp.salas ? getDocs(col("salas")) : Promise.resolve({docs: []}),
         ]);
+        const salasActivas = sl.docs.filter((x) => x.data().activa !== false);
         const msg = h("p", {role: "status"});
         const profIds = new Set(ps.docs.map((d) => d.id));
         const deProf = new Map(eq.equipo.filter((m) => m.rol === "profesional" &&
@@ -2200,7 +2210,7 @@
         const bloque = (d) => {
           const m = deProf.get(d.id);
           return h("div", {class: "prof-bloque"},
-              tarjetaProfesional(d, ss.docs),
+              tarjetaProfesional(d, ss.docs, salasActivas),
               h("div", {class: "acceso-prof"},
                   m ? [h("span", {}, "Acceso al sistema: ", h("strong", {}, m.email)),
                     h("button", {class: "peligro", onclick: () => quitar(m)}, "Quitar acceso")] :
@@ -2713,6 +2723,69 @@
             fila(null));
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+      }
+    };
+
+    // Salas o recursos compartidos (las activa el superadmin).
+    const vistaSalas = async (el) => {
+      el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+      try {
+        const [snap, ps] = await Promise.all([getDocs(col("salas")), getDocs(col("profesionales"))]);
+        const quien = (id) => ps.docs.filter((x) => x.data().salaId === id)
+            .map((x) => x.data().nombre).join(", ");
+        const nueva = h("input", {placeholder: "Nombre de la sala (ej. Consultorio 1)", maxlength: 40});
+        const msg = h("p", {role: "alert"});
+        el.replaceChildren(
+            h("h2", {}, "Salas"),
+            h("p", {class: "nota"}, "Si dos profesionales atienden en la misma sala, el sistema " +
+              "no les deja tomar turnos a la misma hora. Asignás la sala de cada profesional en Equipo."),
+            ...snap.docs.sort((a, b) => (a.data().nombre || "").localeCompare(b.data().nombre || ""))
+                .map((d) => {
+                  const x = d.data();
+                  const nombre = h("input", {value: x.nombre || "", maxlength: 40});
+                  const activa = h("input", {type: "checkbox", checked: x.activa !== false});
+                  const usa = quien(d.id);
+                  return h("div", {class: "fila check"},
+                      h("label", {class: "ancho"}, nombre,
+                          usa ? h("small", {}, `Usada por: ${usa}`) : []),
+                      h("label", {class: "chk"}, activa, "Activa"),
+                      h("button", {class: "sec", onclick: async () => {
+                        if (!nombre.value.trim()) return aviso(msg, "Falta el nombre.");
+                        try {
+                          await updateDoc(d.ref, {nombre: nombre.value.trim(), activa: activa.checked});
+                          toast("Sala guardada.");
+                        } catch (e) {
+                          aviso(msg, "No se pudo guardar: " + e.message);
+                        }
+                      }}, "Guardar"),
+                      h("button", {class: "sec", onclick: async () => {
+                        if (!confirm(`¿Borrar la sala "${x.nombre}"? Los profesionales que la usaban quedan sin sala.`)) return;
+                        try {
+                          await Promise.all(ps.docs.filter((q) => q.data().salaId === d.id)
+                              .map((q) => updateDoc(q.ref, {salaId: ""})));
+                          await deleteDoc(d.ref);
+                          vistaSalas(el);
+                        } catch (e) {
+                          aviso(msg, "No se pudo borrar: " + e.message);
+                        }
+                      }}, "Borrar"));
+                }),
+            !snap.docs.length ? h("p", {class: "nota"}, "Todavía no cargaste salas.") : [],
+            h("div", {class: "fila"},
+                h("label", {class: "ancho"}, "Nueva sala", nueva),
+                h("button", {onclick: async () => {
+                  const nombre = nueva.value.trim();
+                  if (!nombre) return;
+                  try {
+                    await addDoc(col("salas"), {nombre, activa: true, creadoAt: serverTimestamp()});
+                    vistaSalas(el);
+                  } catch (e) {
+                    aviso(msg, "No se pudo agregar: " + e.message);
+                  }
+                }}, "Agregar")),
+            msg);
+      } catch (e) {
+        el.replaceChildren(h("p", {class: "error"}, "No se pudieron cargar las salas."));
       }
     };
 
@@ -4207,6 +4280,7 @@
                     ETIQUETA[t.estado] || t.estado)),
             h("p", {}, `${fmtFechaHora(t.inicio)} a ${hora(t.fin)} · ` +
               `${t.servicioNombre} · ${t.profesionalNombre}` +
+              (t.salaNombre ? ` · ${t.salaNombre}` : "") +
               (t.sobreturno ? " · sobreturno" : "")),
             cobertura,
             t.encuesta ? h("p", {class: "nota"},
@@ -4430,7 +4504,7 @@
         inicio: "dia", agenda: "dia", calendario: "dia", chats: "dia", espera: "dia",
         clientes: "pac", obras: "pac",
         gestion: "neg", liquidacion: "neg", estadisticas: "neg", exportar: "neg",
-        servicios: "cfg", equipo: "cfg", asistente: "cfg", probar: "cfg", actividad: "cfg",
+        servicios: "cfg", equipo: "cfg", salas: "cfg", asistente: "cfg", probar: "cfg", actividad: "cfg",
       };
       const TITULO_GRUPO = {dia: "", pac: "Pacientes", neg: "Negocio", cfg: "Configuración"};
       const ORDEN_GRUPO = ["dia", "pac", "neg", "cfg"];
@@ -4444,6 +4518,7 @@
         secciones.push(["obras", "Obras sociales", vistaObras]);
         secciones.push(["liquidacion", "Liquidación", vistaLiquidacion]);
       }
+      if (emp.salas === true) secciones.push(["salas", "Salas", vistaSalas]);
       if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
       secciones.push(["probar", "Probar bot", vistaProbar]);
       const ver = VISIBLES[rol];
@@ -4452,7 +4527,7 @@
       // Obras sociales y Liquidación se agregan después y quedan en su grupo.
       const SUBORDEN = ["inicio", "agenda", "calendario", "chats", "espera", "clientes", "obras",
         "gestion", "liquidacion", "estadisticas", "exportar",
-        "servicios", "equipo", "asistente", "probar", "actividad"];
+        "servicios", "equipo", "salas", "asistente", "probar", "actividad"];
       secciones.sort((a, b) =>
         ORDEN_GRUPO.indexOf(GRUPO[a[0]]) - ORDEN_GRUPO.indexOf(GRUPO[b[0]]) ||
         SUBORDEN.indexOf(a[0]) - SUBORDEN.indexOf(b[0]));
@@ -4465,7 +4540,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente", "probar", "espera", "exportar", "actividad", "liquidacion"].includes(id));
+          "obras", "salas", "asistente", "probar", "espera", "exportar", "actividad", "liquidacion"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         if (id === "agenda") nav.querySelector("button[data-id=agenda] .cuenta")?.remove();
