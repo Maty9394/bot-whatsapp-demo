@@ -186,6 +186,23 @@ service cloud.firestore {
         allow write: if esAdmin(eid);
       }
 
+      // Registro de actividad: cada integrante anota lo que hace con datos de
+      // pacientes. Solo se puede crear (no editar ni borrar) y lo lee el admin.
+      match /auditoria/{id} {
+        allow read: if esAdmin(eid);
+        allow create: if puede(eid) &&
+          request.resource.data.keys().hasOnly(
+            ['uid', 'email', 'rol', 'accion', 'tipo', 'objeto', 'detalle', 'at']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.at == request.time &&
+          request.resource.data.accion is string &&
+          request.resource.data.accion.size() <= 30 &&
+          request.resource.data.get('tipo', '').size() <= 20 &&
+          request.resource.data.get('objeto', '').size() <= 60 &&
+          request.resource.data.get('detalle', '').size() <= 160 &&
+          request.resource.data.get('email', '').size() <= 100;
+      }
+
       match /obrasSociales/{id} {
         allow read: if puede(eid);
         allow write: if esAdmin(eid);

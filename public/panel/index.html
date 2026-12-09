@@ -1439,6 +1439,7 @@
         alert("No se pudo actualizar: " + e.message);
         return;
       }
+      auditar("turno_" + estado, "turno", t.id, t.clienteId || "");
       if (estado === "asistio") {
         const texto = await descontarOrden(t).catch(() => "");
         if (texto) toast(texto);
@@ -1464,6 +1465,18 @@
     };
 
     const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-AR");
+
+    // Registro de actividad sobre datos de pacientes (quién, qué y cuándo).
+    // Se anota en segundo plano: si falla, no frena el trabajo.
+    const auditar = (accion, tipo = "", objeto = "", detalle = "") => {
+      const u = auth.currentUser;
+      if (!u || !eid) return;
+      addDoc(col("auditoria"), {
+        uid: u.uid, email: u.email || "", rol, accion, tipo,
+        objeto: String(objeto).slice(0, 60), detalle: String(detalle).slice(0, 160),
+        at: serverTimestamp(),
+      }).catch(() => {});
+    };
 
     // Anota el cobro de un turno (monto y cómo se pagó).
     // Packs de sesiones prepagas con sesiones disponibles.
@@ -1558,6 +1571,7 @@
             turnoId: t.id, monto: Number(monto.value), medio: medio.value,
           });
           cerrar();
+          auditar("cobro", "turno", t.id, `${medio.value} ${Number(monto.value) || 0}`);
           toast("Cobro registrado ✓");
           alListo();
         } catch (e) {
@@ -1578,6 +1592,7 @@
       if (!confirm(`¿Deshacer el cobro de ${pesos(t.pagoMonto)}?`)) return;
       try {
         await llamar("registrarPago", {turnoId: t.id, deshacer: true});
+        auditar("deshacer_cobro", "turno", t.id, pesos(t.pagoMonto));
         toast("Cobro deshecho.");
       } catch (e) {
         alert("No se pudo deshacer: " + e.message);
@@ -2690,6 +2705,72 @@
       cargar();
     };
 
+    /* ---------- Registro de actividad ---------- */
+    const ACCION_TXT = {
+      ver_ficha: "Abrió la ficha", editar_ficha: "Editó la ficha", exportar: "Exportó un archivo",
+      cobro: "Registró un cobro", deshacer_cobro: "Deshizo un cobro",
+      orden_crear: "Cargó una orden", orden_borrar: "Borró una orden",
+      turno_confirmado: "Confirmó un turno", turno_asistio: "Marcó asistencia",
+      turno_ausente: "Marcó que no vino",
+    };
+    const vistaActividad = async (el) => {
+      const hoyD = new Date();
+      const desde = h("input", {type: "date",
+        value: iso(new Date(hoyD.getFullYear(), hoyD.getMonth(), hoyD.getDate() - 6))});
+      const hasta = h("input", {type: "date", value: iso(hoyD)});
+      const quien = h("input", {placeholder: "Filtrar por usuario o paciente"});
+      const lista = h("div", {});
+      let filas = [];
+      const pintar = () => {
+        const f = quien.value.trim().toLowerCase();
+        const vis = filas.filter((r) => !f ||
+          `${r.email} ${r.objeto} ${r.detalle}`.toLowerCase().includes(f));
+        lista.replaceChildren(...(vis.length ? vis.slice(0, 300).map((r) =>
+          h("div", {class: "mini"},
+              h("span", {class: "hf"}, fmtFechaHora(r.at)),
+              h("div", {}, `${ACCION_TXT[r.accion] || r.accion}${r.detalle ? ` · ${r.detalle}` : ""}`,
+                  h("small", {}, `${r.email || r.uid} (${r.rol || "—"})` +
+                    (r.tipo === "paciente" || r.tipo === "turno" ? ` · ${r.tipo} ${r.objeto}` : ""))))) :
+          [h("p", {class: "nota"}, "No hay actividad para ese filtro.")]),
+        ...(vis.length > 300 ? [h("p", {class: "nota"},
+            `Se muestran 300 de ${vis.length}. Afiná el filtro o descargá todo.`)] : []));
+      };
+      const cargar = async () => {
+        if (!desde.value || !hasta.value || desde.value > hasta.value) {
+          return lista.replaceChildren(h("p", {class: "error"}, "Elegí un rango de fechas válido."));
+        }
+        lista.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+        try {
+          const fin = new Date(`${hasta.value}T00:00:00`);
+          fin.setDate(fin.getDate() + 1);
+          const snap = await getDocs(query(col("auditoria"),
+              where("at", ">=", Timestamp.fromDate(new Date(`${desde.value}T00:00:00`))),
+              where("at", "<", Timestamp.fromDate(fin)),
+              orderBy("at", "desc"), limit(2000)));
+          filas = snap.docs.map((d) => d.data()).filter((r) => r.at);
+          pintar();
+        } catch (e) {
+          lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+        }
+      };
+      desde.addEventListener("change", cargar);
+      hasta.addEventListener("change", cargar);
+      quien.addEventListener("input", pintar);
+      el.replaceChildren(
+          h("p", {class: "nota"}, "Quién abrió, editó o exportó datos de pacientes, y cuándo. " +
+            "Los registros no se pueden editar ni borrar."),
+          h("div", {class: "fila"}, h("label", {}, "Desde", desde), h("label", {}, "Hasta", hasta)),
+          h("label", {}, "Buscar", quien),
+          h("button", {class: "sec", onclick: () => descargarCsv(
+              `actividad-${desde.value}_a_${hasta.value}.csv`,
+              [["Fecha", "Hora", "Usuario", "Rol", "Acción", "Tipo", "Objeto", "Detalle"],
+                ...filas.map((r) => [fechaCorta(r.at), hora(r.at), r.email || r.uid, r.rol || "",
+                  ACCION_TXT[r.accion] || r.accion, r.tipo || "", r.objeto || "", r.detalle || ""])])},
+          "Descargar para Excel"),
+          lista);
+      cargar();
+    };
+
     /* ---------- Exportar a Excel ---------- */
     // Archivos .csv que abre Excel: separador ";" (el de Excel en español) y
     // BOM para que se vean bien los acentos.
@@ -2708,6 +2789,7 @@
       return m ? `+${m[1]} ${m[2] ? m[2] + " " : ""}${m[3]} ${m[4]}` : `+${d.slice(0, 2)} ${d.slice(2)}`;
     };
     const descargarCsv = (nombre, filas) => {
+      auditar("exportar", "archivo", nombre, `${Math.max(0, filas.length - 1)} filas`);
       const texto = "\uFEFF" + filas.map((f) => f.map((c) =>
         celdaCsv(c.v ?? c, c.tel === true)).join(";")).join("\r\n");
       const url = URL.createObjectURL(new Blob([texto], {type: "text/csv;charset=utf-8"}));
@@ -2840,6 +2922,7 @@
           getDocs(query(col("turnos"), ...soloMios(), where("clienteId", "==", tel))),
         ]);
         const datos = c.exists() ? c.data() : {};
+        auditar("ver_ficha", "paciente", tel, datos.nombre || "");
         const turnos = ts.docs.map((d) => ({id: d.id, ...d.data()}))
             .sort((a, b) => b.inicio.toMillis() - a.inicio.toMillis());
         const cuenta = (e) => turnos.filter((t) => t.estado === e).length;
@@ -2946,6 +3029,7 @@
                       }}, "Restar uso") : [],
                       h("button", {class: "sec", onclick: async () => {
                         await deleteDoc(o.ref);
+                        auditar("orden_borrar", "paciente", tel, o.numero);
                         pintarOrdenes();
                       }}, "Borrar"));
                 }),
@@ -2962,6 +3046,7 @@
                       sesiones: Number(nSes.value) || 0, usadas: 0,
                       nota: nNota.value.trim(), creadoAt: serverTimestamp(),
                     });
+                    auditar("orden_crear", "paciente", tel, nNum.value.trim());
                     pintarOrdenes();
                   } catch (e) {
                     aviso(er, "No se pudo guardar: " + e.message);
@@ -3050,6 +3135,7 @@
                           emergenciaTel: emTel.value.trim(),
                         });
                         cacheClientes.delete(tel);
+                        auditar("editar_ficha", "paciente", tel, nombre.value.trim());
                         aviso(msg, "Guardado ✓", true);
                       } catch (e) {
                         aviso(msg, "No se pudo guardar: " + e.message);
@@ -4061,6 +4147,7 @@
         ["gestion", "Gestión", vistaGestion],
         ["estadisticas", "Estadísticas", vistaEstadisticas],
         ["exportar", "Exportar", vistaExportar],
+        ["actividad", "Actividad", vistaActividad],
         ["servicios", cap(et().servicio.p), vistaServicios],
         ["equipo", "Equipo", vistaEquipo],
       ];
@@ -4087,7 +4174,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente", "probar", "espera", "exportar", "liquidacion"].includes(id));
+          "obras", "asistente", "probar", "espera", "exportar", "actividad", "liquidacion"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
