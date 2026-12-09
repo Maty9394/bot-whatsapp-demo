@@ -471,6 +471,7 @@
     .cuerpo { max-width: none; }
     .shell.angosto .cuerpo { max-width: 960px; }
     .chats { height: calc(100vh - 150px); }
+    .guia button { white-space: nowrap; }
     .hero {
       display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
       padding: 22px 24px; border-radius: 18px; color: #fff;
@@ -2915,6 +2916,64 @@
         t.clienteId === r.clienteId && t.estado !== "cancelado" &&
         t.creadoAt && t.creadoAt.toMillis() > r.at.toMillis())).length;
 
+      // Primeros pasos: qué le falta configurar al consultorio. Solo lo ve quien
+      // administra, y desaparece al completarlo o al ocultarlo.
+      const claveGuia = `primerosPasos_${eid}`;
+      const leerGuia = () => {
+        try { return JSON.parse(localStorage.getItem(claveGuia) || "{}"); } catch (e) { return {}; }
+      };
+      const guardarGuia = (cambios) => {
+        try { localStorage.setItem(claveGuia, JSON.stringify({...leerGuia(), ...cambios})); } catch (e) { /* sin almacenamiento */ }
+      };
+      let pasos = [];
+      if (rol === "admin" && !leerGuia().oculto) {
+        try {
+          const [ps, bot] = await Promise.all([
+            getDocs(col("profesionales")),
+            getDocs(query(col("turnos"), where("origen", "in", ["bot", "web"]), limit(1))),
+          ]);
+          const hecho = leerGuia();
+          const servOk = ss.docs.some((d) => d.data().activo !== false);
+          const profOk = ps.docs.some((d) => d.data().activo !== false &&
+            (d.data().horarios || []).length && (d.data().serviciosIds || []).length);
+          pasos = [
+            {ok: servOk, texto: `Cargá tus ${et().servicio.p} con duración y precio`,
+              ir: "servicios", boton: `Ir a ${cap(et().servicio.p)}`},
+            {ok: profOk, texto: `Cargá tus ${et().profesional.p}, sus días y horarios, y qué ` +
+              `${et().servicio.p} hace cada uno`, ir: "equipo", boton: "Ir a Equipo"},
+            {ok: hecho.probar === true, texto: `Probá el bot como si fueras ${et().cliente.s}`,
+              ir: "probar", boton: "Probar el bot", manual: "probar"},
+            {ok: !bot.empty, texto: `Conseguí tu primer ${et().turno.s} por WhatsApp o por la reserva web`,
+              ir: null},
+          ];
+        } catch (e) { pasos = []; }
+      }
+      const guia = () => {
+        if (!pasos.length || pasos.every((x) => x.ok)) return [];
+        const listos = pasos.filter((x) => x.ok).length;
+        return [h("div", {class: "card guia"},
+            h("div", {class: "ficha-cab"},
+                h("h2", {}, "Primeros pasos"),
+                h("small", {}, `${listos} de ${pasos.length}`)),
+            h("p", {class: "nota"}, "Con esto el bot ya puede atender a tus " +
+              `${et().cliente.p}. Se oculta solo cuando terminás.`),
+            ...pasos.map((x) => h("div", {class: "mini"},
+                h("span", {class: "hf"}, x.ok ? "✓" : "○"),
+                h("div", {}, x.texto),
+                h("div", {class: "acciones"},
+                    !x.ok && x.ir ? h("button", {class: "sec", onclick: () => irA(x.ir)}, x.boton) : [],
+                    !x.ok && x.manual ? h("button", {class: "link", onclick: () => {
+                      guardarGuia({[x.manual]: true});
+                      x.ok = true;
+                      pintar();
+                    }}, "Ya lo hice") : []))),
+            h("button", {class: "link", onclick: () => {
+              guardarGuia({oculto: true});
+              pasos = [];
+              pintar();
+            }}, "Ocultar"))];
+      };
+
       const pintarChats = () => {
         const nl = sinLeer.length;
         const pers = sinLeer.filter((c) => c.derivada).length;
@@ -2955,6 +3014,7 @@
                       et().turno.s : et().turno.p} para hoy`)),
                 h("button", {onclick: () => formTurno({alListo: toast})},
                     `+ Nuev${et().turno.f ? "a" : "o"} ${et().turno.s}`)),
+            ...guia(),
             h("div", {class: "stats"},
                 h("div", {class: "stat tono-marca"}, h("b", {}, String(vivos.length)),
                     h("span", {}, `${cap(et().turno.p)} de hoy`)),
