@@ -3462,6 +3462,54 @@
             previo = total;
             alContarChats?.();
           }, () => {});
+
+      // Reservas nuevas del bot o de la web y cancelaciones que hace el
+      // paciente: el personal se entera sin tener que mirar la agenda.
+      const desde = Timestamp.fromMillis(Date.now());
+      const nombreDe = async (tel) => {
+        try {
+          const c = await getDoc(doc(db, `empresas/${eid}/clientes/${tel}`));
+          return c.data()?.nombre || "+" + tel;
+        } catch (e) {
+          return "+" + tel;
+        }
+      };
+      const avisarPersonal = (texto) => {
+        pitar();
+        toast(texto);
+        const boton = nav.querySelector("button[data-id=agenda]");
+        if (boton) {
+          const actual = boton.querySelector(".cuenta");
+          const n = (Number(actual?.textContent) || 0) + 1;
+          actual?.remove();
+          boton.append(h("span", {class: "cuenta"}, String(n)));
+        }
+        if (document.hidden && window.Notification && Notification.permission === "granted") {
+          new Notification(emp.nombre, {body: texto});
+        }
+      };
+      const detalleTurno = (t) =>
+        `${t.servicioNombre || ""} con ${t.profesionalNombre || ""}, ${fechaCorta(t.inicio)} ${hora(t.inicio)}`;
+      const unaVez = (q, alNuevo) => onSnapshot(q, (snap) => {
+        snap.docChanges().forEach((c) => {
+          if (c.type === "added") alNuevo({id: c.doc.id, ...c.doc.data()});
+        });
+      }, () => {});
+      const u1 = unaVez(query(col("turnos"), where("creadoAt", ">", desde)), async (t) => {
+        if (!["web", "bot"].includes(t.origen) || !t.inicio) return;
+        avisarPersonal(`Reserva ${t.origen === "web" ? "web" : "por WhatsApp"}: ` +
+            `${await nombreDe(t.clienteId)} — ${detalleTurno(t)}`);
+      });
+      const u2 = unaVez(query(col("turnos"), where("canceladoAt", ">", desde)), async (t) => {
+        if (t.canceladoPor || !t.inicio) return; // solo lo que cancela el paciente
+        avisarPersonal(`Canceló: ${await nombreDe(t.clienteId)} — ${detalleTurno(t)}`);
+      });
+      const u0 = unsubAvisos;
+      unsubAvisos = () => {
+        u0?.();
+        u1();
+        u2();
+      };
     };
 
     /* ---------- Inicio ---------- */
@@ -4316,6 +4364,7 @@
           "obras", "asistente", "probar", "espera", "exportar", "actividad", "liquidacion"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
+        if (id === "agenda") nav.querySelector("button[data-id=agenda] .cuenta")?.remove();
         const sec = secciones.find((x) => x[0] === id);
         if (!sec) return; // sección que este rol no tiene
         titulo.textContent = id === "inicio" ? emp.nombre : sec[1];
