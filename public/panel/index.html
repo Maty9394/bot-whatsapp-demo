@@ -2670,12 +2670,13 @@
               });
           const bajar = h("button", {class: "sec", onclick: () =>
             descargarCsv(`liquidacion-${mes.value}.csv`, filasCsv)}, "Descargar detalle para Excel");
-          lista.replaceChildren(
-              ts.docs.length >= 5000 ?
-                h("p", {class: "error"}, "El mes tiene más de 5000 turnos: faltan algunos.") : [],
-              tarjetas.length ? tarjetas : h("p", {class: "nota"},
-                  `No hay ${et().turno.p} atendidos en ese mes.`),
-              tarjetas.length ? bajar : []);
+          lista.replaceChildren(...[
+            ts.docs.length >= 5000 ?
+              h("p", {class: "error"}, "El mes tiene más de 5000 turnos: faltan algunos.") : null,
+            ...(tarjetas.length ? tarjetas : [h("p", {class: "nota"},
+                `No hay ${et().turno.p} atendidos en ese mes.`)]),
+            tarjetas.length ? bajar : null,
+          ].filter(Boolean));
         } catch (e) {
           lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
         }
