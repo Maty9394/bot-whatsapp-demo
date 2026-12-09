@@ -1525,6 +1525,29 @@
       medio.addEventListener("change", () => {
         cajaMonto.hidden = medio.value === "pack";
       });
+      // Si el paciente tiene obra social con valores cargados para este servicio,
+      // se propone cobrarle solo el copago: el resto lo paga la obra social.
+      const nota = h("p", {class: "nota"});
+      if (emp.obrasSociales && t.clienteId) {
+        (async () => {
+          const [c, os, sv] = await Promise.all([
+            getDoc(doc(db, `empresas/${eid}/clientes/${t.clienteId}`)),
+            getDocs(col("obrasSociales")), getDocs(col("servicios")),
+          ]);
+          const nom = String(c.data()?.obraSocial || "").trim().toLowerCase();
+          if (!nom) return;
+          const obra = os.docs.map((x) => x.data())
+              .find((x) => String(x.nombre || "").trim().toLowerCase() === nom);
+          const sid = t.servicioId || sv.docs.find((x) =>
+            x.data().nombre === t.servicioNombre)?.id;
+          const v = obra?.valores?.[sid];
+          if (!v) return;
+          monto.value = v.copago || 0;
+          if (medio.value !== "pack") medio.value = v.copago ? "efectivo" : "obra social";
+          nota.textContent = `${c.data().obraSocial} paga ${pesos(v.os)} (se factura aparte). ` +
+            `Al paciente se le cobra el copago: ${pesos(v.copago)}.`;
+        })().catch(() => {});
+      }
       const err = h("p", {role: "alert"});
       const ok = h("button", {}, "Registrar cobro");
       let cerrar = () => {};
@@ -1544,6 +1567,7 @@
       });
       cerrar = modal("Registrar cobro",
           h("p", {class: "nota"}, `${t.servicioNombre || ""} · ${t.profesionalNombre || ""}`),
+          nota,
           cajaMonto,
           h("label", {}, "Cómo se pagó", medio),
           err,
