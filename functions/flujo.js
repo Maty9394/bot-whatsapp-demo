@@ -154,14 +154,66 @@ const confirmar = async (c, servicioId, profId, fecha, hora) => {
         ["no", "Cancelar"]]);
 };
 
+// Antes de confirmar hace falta el nombre y, si la empresa trabaja con obras
+// sociales, saber la cobertura (una sola vez por paciente).
 const pedirNombreOConfirmar = async (c, servicioId, profId, fecha, hora) => {
   const pac = await col(c, "clientes").doc(c.from).get();
   if (pac.exists && pac.data().nombre) {
-    return confirmar(c, servicioId, profId, fecha, hora);
+    return pedirObraOConfirmar(
+        c, pac.data(), {servicioId, profId, fecha, hora});
   }
   await say(c, `¿A nombre de quién agendamos ${voc(c).g.el} ${voc(c).t}? ` +
     "Escribí nombre y apellido.");
   return {pendiente: {tipo: "nombre", servicioId, profId, fecha, hora}};
+};
+
+const confirmarCon = (c, p) =>
+  confirmar(c, p.servicioId, p.profId, p.fecha, p.hora);
+
+const pedirObraOConfirmar = async (c, pac, p) => {
+  if (c.emp.obrasSociales !== true || pac.obraPreguntada === true ||
+      pac.obraSocial) {
+    return confirmarCon(c, p);
+  }
+  const os = await col(c, "obrasSociales").where("aceptada", "==", true).get();
+  if (os.empty) return confirmarCon(c, p);
+  const resto = `${p.servicioId}|${p.profId}|${p.fecha}|${p.hora}`;
+  const filas = os.docs
+      .sort((x, y) => x.data().nombre.localeCompare(y.data().nombre))
+      .slice(0, 8)
+      .map((d) => ({id: `os|${d.id}|${resto}`,
+        title: d.data().nombre.slice(0, 24)}));
+  filas.push({id: `os|part|${resto}`, title: "Particular",
+    description: "Sin obra social"});
+  filas.push({id: `os|otra|${resto}`, title: "Otra obra social"});
+  await wa.lista(c.phoneId, c.from,
+      "¿Tenés obra social? Elegí la tuya:", "Elegir", filas);
+};
+
+const guardarCliente = (c, datos) =>
+  col(c, "clientes").doc(c.from).set(datos, {merge: true});
+
+const pedirAfiliado = async (c, p) => {
+  await say(c,
+      "Escribí tu número de afiliado, o *omitir* si no lo tenés a mano.");
+  return {pendiente: {...p, tipo: "afiliado"}};
+};
+
+// Eligio una obra social de la lista.
+const elegirObra = async (c, obraId, servicioId, profId, fecha, hora) => {
+  const p = {servicioId, profId, fecha, hora};
+  if (obraId === "part") {
+    await guardarCliente(c, {obraSocial: "", obraPreguntada: true});
+    return confirmarCon(c, p);
+  }
+  if (obraId === "otra") {
+    await say(c, "Escribí el nombre de tu obra social.");
+    return {pendiente: {...p, tipo: "obraTexto"}};
+  }
+  const obra = (await col(c, "obrasSociales").doc(obraId).get()).data();
+  if (!obra) return pedirObraOConfirmar(c, {}, p);
+  await guardarCliente(c, {obraSocial: obra.nombre, obraPreguntada: true});
+  return pedirAfiliado(c, p);
 };
 
 const agendar = async (c, servicioId, profId, fecha, hora) => {
@@ -270,19 +322,33 @@ const procesar = async (c, msg, conv) => {
   }
 
   const pide = ["menu", "menú"].includes(c.raw.toLowerCase());
-  if (conv.pendiente?.tipo === "nombre" && !c.opcion && !pide) {
+  const tipo = conv.pendiente?.tipo;
+  if (tipo === "nombre" && !c.opcion && !pide) {
     const nombre = c.raw.slice(0, 60);
     if (nombre.length < 3) {
       await say(c, "Escribí tu nombre y apellido, por favor.");
       return {pendiente: conv.pendiente};
     }
-    const p = conv.pendiente;
-    await col(c, "clientes").doc(c.from).set({
+    await guardarCliente(c, {
       nombre,
       telefono: c.from,
       consentimientoAt: FieldValue.serverTimestamp(),
-    }, {merge: true});
-    return confirmar(c, p.servicioId, p.profId, p.fecha, p.hora);
+    });
+    return pedirObraOConfirmar(c, {}, conv.pendiente);
+  }
+  if (tipo === "obraTexto" && !c.opcion && !pide) {
+    const obra = c.raw.slice(0, 60).trim();
+    if (obra.length < 2) {
+      await say(c, "Escribí el nombre de tu obra social, por favor.");
+      return {pendiente: conv.pendiente};
+    }
+    await guardarCliente(c, {obraSocial: obra, obraPreguntada: true});
+    return pedirAfiliado(c, conv.pendiente);
+  }
+  if (tipo === "afiliado" && !c.opcion && !pide) {
+    const n = c.raw.slice(0, 40).trim();
+    if (!/^(omitir|no|-)$/i.test(n)) await guardarCliente(c, {afiliado: n});
+    return confirmarCon(c, conv.pendiente);
   }
 
   const [accion, ...a] = c.opcion.split("|");
@@ -292,6 +358,7 @@ const procesar = async (c, msg, conv) => {
     case "pf": return elegirDia(c, a[0], a[1]);
     case "dia": return elegirHora(c, a[0], a[1], a[2]);
     case "hr": return pedirNombreOConfirmar(c, a[0], a[1], a[2], a[3]);
+    case "os": return elegirObra(c, a[0], a[1], a[2], a[3], a[4]);
     case "ok": return agendar(c, a[0], a[1], a[2], a[3]);
     case "no":
       await say(c, "Listo, no se agendó nada.");
