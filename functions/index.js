@@ -11,6 +11,7 @@ const {procesar} = require("./flujo");
 const {CLAVE: CLAVE_IA, probar} = require("./ia");
 const {enviarRecordatorios} = require("./recordatorios");
 const {enviarRecontactos} = require("./recontacto");
+const {enviarEncuestas} = require("./encuestas");
 const {altaEmpresa, accesoAdmin} = require("./empresas");
 const {textoEntrante, guardar, crearRegistro} = require("./registro");
 const {enviarComoAgente} = require("./bandeja");
@@ -116,6 +117,16 @@ exports.recontactos = onSchedule({
 }, async () => {
   const n = await enviarRecontactos(db);
   logger.info("Recontactos enviados", {n});
+});
+
+// Cada hora pregunta como fue la atencion a quienes asistieron hace unas horas.
+exports.encuestas = onSchedule({
+  schedule: "every 60 minutes",
+  timeZone: "America/Argentina/Buenos_Aires",
+  secrets: [TOKEN],
+}, async () => {
+  const n = await enviarEncuestas(db);
+  logger.info("Encuestas enviadas", {n});
 });
 
 // Una vez por dia crea los turnos fijos de las proximas semanas.

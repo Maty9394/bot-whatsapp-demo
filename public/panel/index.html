@@ -1058,6 +1058,22 @@
           aviso(msg, "No se pudo guardar: " + err.message);
         }
       }}, "Guardar recontacto");
+      const encOn = h("input", {type: "checkbox", checked: e.encuestaActiva === true});
+      const resenaUrl = h("input", {type: "url", maxlength: 300, placeholder: "https://g.page/r/…/review",
+        value: e.resenaUrl || ""});
+      const guardarEnc = h("button", {class: "sec", onclick: async () => {
+        const url = resenaUrl.value.trim();
+        if (url && !/^https:\/\//.test(url)) {
+          aviso(msg, "El link de reseñas tiene que empezar con https://");
+          return;
+        }
+        try {
+          await updateDoc(d.ref, {encuestaActiva: encOn.checked, resenaUrl: url});
+          aviso(msg, "Encuesta guardada ✓", true);
+        } catch (err) {
+          aviso(msg, "No se pudo guardar: " + err.message);
+        }
+      }}, "Guardar encuesta");
       const webOn = h("input", {type: "checkbox", checked: e.reservaWeb === true});
       const linkWeb = `${location.origin}/reservar/?c=${d.id}`;
       const guardarWeb = h("button", {class: "sec", onclick: async () => {
@@ -1129,6 +1145,11 @@
               h("label", {class: "chk"}, recOn,
                   "Recontacto automático (avisar para volver a sacar turno)"),
               guardarRec),
+          h("div", {class: "marca-form"},
+              h("label", {class: "chk"}, encOn,
+                  "Encuesta después de la atención (pregunta cómo fue por WhatsApp)"),
+              h("label", {}, "Link para dejar reseña en Google (opcional)", resenaUrl),
+              guardarEnc),
           h("div", {class: "marca-form"},
               h("label", {class: "chk"}, webOn,
                   "Reserva de turnos por web (página pública para sus clientes)"),
@@ -2277,7 +2298,12 @@
                   stat(String(act.turnos), `${cap(et().turno.p)} del mes`, "tono-marca"),
                   stat(String(act.asistio), "Asistieron"),
                   stat(pctTxt(act.ausentismo), "Ausentismo", act.ausentismo > 15 ? "tono-ambar" : ""),
-                  stat(pesos(act.ingresos), "Cobrado en el mes", "tono-verde")),
+                  stat(pesos(act.ingresos), "Cobrado en el mes", "tono-verde"),
+                  ...(emp.encuestaActiva === true ? [stat(
+                      act.satisfaccion === null ? "—" :
+                        `${String(act.satisfaccion).replace(".", ",")} / 5`,
+                      `Satisfacción (${act.encuestas} respuesta${act.encuestas === 1 ? "" : "s"})`,
+                      act.satisfaccion !== null && act.satisfaccion < 3.5 ? "tono-ambar" : "")] : [])),
               h("div", {class: "card"},
                   h("h2", {}, "Últimos 6 meses"),
                   h("div", {class: "tabla-wrap"}, h("table", {class: "tabla"},
@@ -4137,6 +4163,8 @@
               `${t.servicioNombre} · ${t.profesionalNombre}` +
               (t.sobreturno ? " · sobreturno" : "")),
             cobertura,
+            t.encuesta ? h("p", {class: "nota"},
+                `Encuesta: ${{5: "muy buena", 3: "regular", 1: "mala"}[t.encuesta.puntaje] || "—"}`) : [],
             h("div", {class: "acciones"},
                 (ACCIONES[t.estado] || []).map(([estado, texto, peligro]) =>
                   h("button", {

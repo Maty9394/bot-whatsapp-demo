@@ -5,6 +5,7 @@ const turnos = require("./turnos");
 const {etiquetasDe, concordar} = require("./rubros");
 const espera = require("./espera");
 const ia = require("./ia");
+const encuestas = require("./encuestas");
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // Vocabulario del rubro de la empresa (turno/clase, peluquero/entrenador...).
@@ -308,6 +309,15 @@ const procesar = async (c, msg, conv) => {
     case "cxno": return menu(c, `Perfecto, tu ${voc(c).t} sigue en pie.`);
     case "rc": return confirmarAsistencia(c, a[0]);
     case "rx": return cancelar(c, a[0]);
+    case "ev": {
+      const texto = await encuestas.registrarRespuesta(
+          c.db, c.eid, c.emp, c.from, a[0], a[1]);
+      if (!texto) return menu(c, "Ya registramos tu respuesta. ¡Gracias!");
+      await say(c, texto);
+      // Una mala experiencia pasa a una persona del equipo.
+      if (a[1] === "1") return {derivada: true};
+      return menu(c, "¿Te ayudo con algo más?");
+    }
     case "norec":
       await col(c, "clientes").doc(c.from)
           .set({noRecontactar: true}, {merge: true});

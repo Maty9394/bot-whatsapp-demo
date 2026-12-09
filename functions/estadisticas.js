@@ -34,6 +34,16 @@ const minutosOfrecidos = (horarios, ini, fin) => {
   return total;
 };
 
+// Promedio de las respuestas de la encuesta (1 a 5) de los turnos del mes.
+const satisfaccion = (turnos) => {
+  const p = turnos.map((t) => t.encuesta?.puntaje).filter((x) => x >= 1);
+  return {
+    encuestas: p.length,
+    satisfaccion: p.length ?
+      Math.round(p.reduce((a, b) => a + b, 0) / p.length * 10) / 10 : null,
+  };
+};
+
 const calcular = ({turnos, profesionales, mes, zona, ahora}) => {
   const base = DateTime.fromISO(`${mes}-01`, {zone: zona});
   const claveMes = (ms) => DateTime.fromMillis(ms, {zone: zona}).toFormat("yyyy-MM");
@@ -50,6 +60,7 @@ const calcular = ({turnos, profesionales, mes, zona, ahora}) => {
       turnos: delMes.filter((t) => t.estado !== "cancelado").length,
       asistio, ausente, cancelado: cuenta("cancelado"),
       ausentismo: pct(ausente, asistio + ausente),
+      ...satisfaccion(delMes),
       ingresos: delMes.filter((t) => t.estado !== "cancelado" && t.pagado === true)
           .reduce((a, t) => a + (t.pagoMonto || 0), 0),
     });
