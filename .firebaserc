@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "bot-whatsapp-demo-9c4c8"
+    "default": "bot-whatsapp-demo-9c4c8",
+    "staging": "bot-whatsapp-staging"
   }
 }

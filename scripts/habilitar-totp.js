@@ -4,10 +4,11 @@
 //
 // Uso (PowerShell, desde la carpeta del repo):
 //   gcloud auth application-default login
-//   node scripts/habilitar-totp.js
+//   node scripts/habilitar-totp.js                       (produccion)
+//   node scripts/habilitar-totp.js bot-whatsapp-staging  (entorno de pruebas)
 const admin = require("../functions/node_modules/firebase-admin");
 
-const PROYECTO = "bot-whatsapp-demo-9c4c8";
+const PROYECTO = process.argv[2] || "bot-whatsapp-demo-9c4c8";
 
 (async () => {
   admin.initializeApp({projectId: PROYECTO});
