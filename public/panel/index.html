@@ -932,8 +932,39 @@
               h("label", {}, "Nueva contraseña (mín. 8)", accClave)),
           err,
           h("div", {class: "pie"},
+              h("button", {class: "peligro", onclick: () => eliminarEmpresa(d, () => {
+                cerrar();
+                recargar();
+              })}, "Eliminar empresa…"),
               h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"),
               guardar));
+    };
+
+    // Borra una empresa entera con todos sus datos y usuarios.
+    const eliminarEmpresa = (d, listo) => {
+      const confirmar = h("input", {placeholder: d.id});
+      const er = h("p", {role: "alert"});
+      const ok = h("button", {class: "peligro"}, "Eliminar definitivamente");
+      let cerrar = () => {};
+      ok.addEventListener("click", async () => {
+        ok.disabled = true;
+        try {
+          await httpsCallable(fns, "eliminarEmpresa")({empresaId: d.id, confirmar: confirmar.value});
+          cerrar();
+          listo();
+        } catch (x) {
+          aviso(er, x.message || "No se pudo eliminar.");
+          ok.disabled = false;
+        }
+      });
+      cerrar = modal(`Eliminar ${d.data().nombre}`,
+          h("p", {}, "Se borran todos los datos de la empresa, su número de WhatsApp y los " +
+            "usuarios de su personal. No se puede deshacer."),
+          h("p", {class: "nota"}, "Las copias de respaldo conservan los datos hasta que vencen."),
+          h("label", {}, `Para confirmar, escribí el identificador (${d.id})`, confirmar),
+          er,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
     };
 
     const filaEmpresa = (d, phoneId, recargar) => {
@@ -2913,6 +2944,36 @@
       return {ok: true, texto: "Vigente"};
     };
 
+    // Borrado definitivo de un paciente: ficha, turnos, packs, órdenes y chats.
+    const eliminarPaciente = (tel, nombre) => {
+      const confirmar = h("input", {inputmode: "numeric", placeholder: `+${tel}`});
+      const er = h("p", {role: "alert"});
+      const ok = h("button", {class: "peligro"}, "Eliminar definitivamente");
+      let cerrar = () => {};
+      ok.addEventListener("click", async () => {
+        ok.disabled = true;
+        try {
+          await llamar("eliminarPaciente", {clienteId: tel, confirmar: confirmar.value});
+          cacheClientes.delete(tel);
+          cerrar();
+          toast("Datos eliminados.");
+          irA("clientes");
+        } catch (e) {
+          aviso(er, e.message || "No se pudo eliminar.");
+          ok.disabled = false;
+        }
+      });
+      cerrar = modal(`Eliminar a ${nombre || "+" + tel}`,
+          h("p", {}, `Se borran la ficha, los ${et().turno.p}, los packs, las órdenes y el ` +
+            "historial de chat. No se puede deshacer."),
+          h("p", {class: "nota"}, "Las copias de respaldo conservan el dato hasta que vencen " +
+            "(hasta 14 semanas). Queda anotado en el registro de actividad."),
+          h("label", {}, `Para confirmar, escribí el teléfono (+${tel})`, confirmar),
+          er,
+          h("div", {class: "pie"},
+              h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
+    };
+
     const fichaCliente = async (tel, alChat) => {
       const caja = h("div", {class: "ficha"},
           h("p", {class: "nota"}, "Cargando…"));
@@ -3151,7 +3212,10 @@
                         h("span", {class: "hf"}, fmtFechaHora(t.inicio)),
                         h("span", {class: "hd"}, `${t.servicioNombre} · ${t.profesionalNombre}`),
                         h("span", {class: "badge"}, ETIQUETA[t.estado] || t.estado)))) :
-                  h("p", {class: "nota"}, `Todavía no tiene ${et().turno.p}.`)));
+                  h("p", {class: "nota"}, `Todavía no tiene ${et().turno.p}.`)),
+            rol === "admin" ? h("div", {class: "ficha-sec"},
+                h("button", {class: "peligro", onclick: () => eliminarPaciente(tel, datos.nombre)},
+                    `Eliminar ${et().cliente.s} y sus datos`)) : []);
       } catch (e) {
         caja.replaceChildren(h("p", {class: "error"},
             "No se pudo cargar la ficha: " + e.message));
