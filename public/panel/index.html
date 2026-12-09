@@ -2240,20 +2240,58 @@
     };
 
     /* ---------- Obras sociales ---------- */
-    const filaObra = (d) => {
+    const filaObra = (d, servicios = []) => {
       const o = d.data();
       const msg = h("span", {role: "status"});
-      const check = h("input", {type: "checkbox", checked: o.aceptada === true});
-      check.addEventListener("change", async () => {
+      const guardarCampo = async (datos, deshacer) => {
         try {
-          await updateDoc(d.ref, {aceptada: check.checked});
+          await updateDoc(d.ref, datos);
           aviso(msg, "Guardado ✓", true);
         } catch (e) {
-          check.checked = !check.checked;
+          deshacer?.();
           aviso(msg, "No se pudo guardar.");
         }
+      };
+      const check = h("input", {type: "checkbox", checked: o.aceptada === true});
+      check.addEventListener("change", () =>
+        guardarCampo({aceptada: check.checked}, () => { check.checked = !check.checked; }));
+      const orden = h("input", {type: "checkbox", checked: o.requiereOrden === true});
+      orden.addEventListener("change", () =>
+        guardarCampo({requiereOrden: orden.checked}, () => { orden.checked = !orden.checked; }));
+
+      // Valores por servicio: lo que paga la obra social y el copago del paciente.
+      const valores = o.valores || {};
+      const num = (v) => h("input", {type: "number", min: 0, step: 1, inputmode: "numeric",
+        value: v ?? "", style: "width:7em"});
+      const filasV = servicios.map((sv) => {
+        const v = valores[sv.id] || {};
+        return {id: sv.id, os: num(v.os), copago: num(v.copago),
+          fila: null, nombre: sv.nombre};
       });
-      return h("div", {class: "fila check"}, h("label", {}, check, o.nombre), msg);
+      const panel = h("div", {class: "card", hidden: true},
+          h("p", {class: "nota"}, "Lo que paga la obra social y el copago del paciente por " +
+            `cada ${et().servicio.s}. Se usan en la liquidación mensual.`),
+          ...filasV.map((f) => h("div", {class: "fila"},
+              h("strong", {class: "ancho"}, f.nombre),
+              h("label", {}, "Obra social $", f.os), h("label", {}, "Copago $", f.copago))),
+          h("button", {onclick: () => {
+            const nuevo = {};
+            filasV.forEach((f) => {
+              if (f.os.value !== "" || f.copago.value !== "") {
+                nuevo[f.id] = {os: Math.max(0, Number(f.os.value) || 0),
+                  copago: Math.max(0, Number(f.copago.value) || 0)};
+              }
+            });
+            guardarCampo({valores: nuevo});
+          }}, "Guardar valores"));
+      const abrir = h("button", {class: "sec", onclick: () => { panel.hidden = !panel.hidden; }},
+          "Valores");
+      return h("div", {class: "obra-fila"},
+          h("div", {class: "fila check"},
+              h("label", {}, check, o.nombre),
+              h("label", {}, orden, "Pide orden"),
+              servicios.length ? abrir : [], msg),
+          panel);
     };
 
     /* ---------- Asistente con IA ---------- */
@@ -2442,14 +2480,16 @@
     const vistaObras = async (el) => {
       el.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
       try {
-        const snap = await getDocs(col("obrasSociales"));
+        const [snap, sv] = await Promise.all([
+          getDocs(col("obrasSociales")), getDocs(col("servicios"))]);
+        const servicios = sv.docs.map((x) => ({id: x.id, nombre: x.data().nombre || x.id}));
         const nueva = h("input", {placeholder: "Nombre de la obra social"});
         const msg = h("span", {role: "alert"});
         el.replaceChildren(
             h("h2", {}, "Obras sociales"),
             ...snap.docs
                 .sort((a, b) => a.data().nombre.localeCompare(b.data().nombre))
-                .map(filaObra),
+                .map((d) => filaObra(d, servicios)),
             h("div", {class: "fila"},
                 h("label", {class: "ancho"}, "Nueva obra social", nueva),
                 h("button", {onclick: async () => {
@@ -2465,7 +2505,8 @@
                 msg),
             h("p", {class: "nota"},
                 "Las marcadas como aceptadas aparecen en la respuesta " +
-                "de precios del bot."));
+                "de precios del bot. \"Pide orden\" avisa en el turno si el paciente " +
+                "no tiene una orden vigente."));
       } catch (e) {
         el.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
       }
@@ -2624,6 +2665,79 @@
       cargar();
     };
 
+    /* ---------- Liquidación mensual por obra social ---------- */
+    const vistaLiquidacion = async (el) => {
+      const hoyD = new Date();
+      const mes = h("input", {type: "month",
+        value: `${hoyD.getFullYear()}-${String(hoyD.getMonth() + 1).padStart(2, "0")}`});
+      const lista = h("div", {});
+      let filasCsv = [];
+      const cargar = async () => {
+        if (!mes.value) return;
+        lista.replaceChildren(h("p", {class: "nota"}, "Cargando…"));
+        try {
+          const [a, m] = mes.value.split("-").map(Number);
+          const [ts, cs, os] = await Promise.all([
+            getDocs(query(col("turnos"),
+                where("inicio", ">=", Timestamp.fromDate(new Date(a, m - 1, 1))),
+                where("inicio", "<", Timestamp.fromDate(new Date(a, m, 1))),
+                orderBy("inicio"), limit(5000))),
+            getDocs(col("clientes")), getDocs(col("obrasSociales")),
+          ]);
+          const cli = new Map(cs.docs.map((d) => [d.id, d.data()]));
+          const clave = (n) => String(n || "").trim().toLowerCase();
+          const obras = new Map(os.docs.map((d) => [clave(d.data().nombre), d.data()]));
+          const grupos = new Map();
+          ts.docs.map((d) => d.data()).filter((t) => t.estado === "asistio").forEach((t) => {
+            const c = cli.get(t.clienteId) || {};
+            const k = clave(c.obraSocial) || "";
+            const g = grupos.get(k) || {nombre: c.obraSocial || "Particulares", filas: [],
+              os: 0, copago: 0, sinValor: 0};
+            const v = obras.get(k)?.valores?.[t.servicioId];
+            if (k && !v) g.sinValor++;
+            const valOs = k && v ? v.os : 0;
+            const valCop = k && v ? v.copago : 0;
+            g.os += valOs;
+            g.copago += valCop;
+            g.filas.push([fechaCorta(t.inicio), c.nombre || "", c.afiliado || "", c.plan || "",
+              t.servicioNombre || "", t.profesionalNombre || "", g.nombre,
+              k && v ? valOs : "", k && v ? valCop : ""]);
+            grupos.set(k, g);
+          });
+          filasCsv = [["Fecha", cap(et().cliente.s), "Afiliado", "Plan", cap(et().servicio.s),
+            cap(et().profesional.s), "Obra social", "Valor obra social", "Copago"]];
+          const tarjetas = [...grupos.entries()]
+              .sort((x, y) => (x[0] === "") - (y[0] === "") || x[1].nombre.localeCompare(y[1].nombre, "es"))
+              .map(([k, g]) => {
+                g.filas.forEach((f) => filasCsv.push(f));
+                return h("div", {class: "card"},
+                    h("h2", {}, g.nombre),
+                    h("p", {class: "nota"}, `${g.filas.length} ${et().turno.p} atendidos` +
+                      (k ? ` · a facturar ${pesos(g.os)} · copagos ${pesos(g.copago)}` : "")),
+                    g.sinValor ? h("p", {class: "error"},
+                        `${g.sinValor} sin valor cargado: completalo en Obras sociales → Valores.`) : []);
+              });
+          const bajar = h("button", {class: "sec", onclick: () =>
+            descargarCsv(`liquidacion-${mes.value}.csv`, filasCsv)}, "Descargar detalle para Excel");
+          lista.replaceChildren(
+              ts.docs.length >= 5000 ?
+                h("p", {class: "error"}, "El mes tiene más de 5000 turnos: faltan algunos.") : [],
+              tarjetas.length ? tarjetas : h("p", {class: "nota"},
+                  `No hay ${et().turno.p} atendidos en ese mes.`),
+              tarjetas.length ? bajar : []);
+        } catch (e) {
+          lista.replaceChildren(h("p", {class: "error"}, "No se pudo cargar: " + e.message));
+        }
+      };
+      mes.addEventListener("change", cargar);
+      el.replaceChildren(
+          h("h2", {}, "Liquidación por obra social"),
+          h("p", {class: "nota"}, `Cuenta los ${et().turno.p} marcados como "Asistió". ` +
+            "Los valores salen de lo que cargaste en cada obra social."),
+          h("label", {}, "Mes", mes), lista);
+      cargar();
+    };
+
     /* ---------- Exportar a Excel ---------- */
     // Archivos .csv que abre Excel: separador ";" (el de Excel en español) y
     // BOM para que se vean bien los acentos.
@@ -2758,6 +2872,13 @@
       }, ini);
     };
 
+    // Una orden está vigente si no venció y todavía tiene sesiones.
+    const estadoOrden = (o) => {
+      if (o.sesiones && (o.usadas || 0) >= o.sesiones) return {ok: false, texto: "Agotada"};
+      if (o.vence && o.vence < iso(new Date())) return {ok: false, texto: "Vencida"};
+      return {ok: true, texto: "Vigente"};
+    };
+
     const fichaCliente = async (tel, alChat) => {
       const caja = h("div", {class: "ficha"},
           h("p", {class: "nota"}, "Cargando…"));
@@ -2780,12 +2901,23 @@
             .sort((a, b) => a.inicio.toMillis() - b.inicio.toMillis())[0];
 
         const nombre = h("input", {value: datos.nombre || "", maxlength: 60});
-        const obrasLista = (await getDocs(col("obrasSociales")).catch(() => ({docs: []})))
-            .docs.map((d) => d.data().nombre).filter(Boolean).sort();
+        const obrasDocs = (await getDocs(col("obrasSociales")).catch(() => ({docs: []}))).docs;
+        const obrasLista = obrasDocs.map((d) => d.data().nombre).filter(Boolean).sort();
+        const obrasAceptadas = new Set(obrasDocs.filter((d) => d.data().aceptada === true)
+            .map((d) => String(d.data().nombre || "").trim().toLowerCase()));
         const campo = (k, max, extra = {}) =>
           h("input", {value: datos[k] || "", maxlength: max, ...extra});
         const obra = campo("obraSocial", 60, {list: "lista-obras"});
         const afiliado = campo("afiliado", 40);
+        const plan = campo("plan", 40);
+        const avisoObra = h("p", {class: "nota", role: "status"});
+        const revisarObra = () => {
+          const v = obra.value.trim().toLowerCase();
+          avisoObra.textContent = v && obrasLista.length && !obrasAceptadas.has(v) ?
+            "⚠ Esta obra social no figura entre las aceptadas." : "";
+        };
+        obra.addEventListener("input", revisarObra);
+        revisarObra();
         const dni = campo("dni", 12, {inputmode: "numeric"});
         const email = campo("email", 80, {type: "email"});
         const emNombre = campo("emergenciaNombre", 60);
@@ -2830,6 +2962,60 @@
               h("div", {class: "pie"},
                   h("button", {class: "sec", onclick: () => cerrar()}, "Cancelar"), ok));
         };
+        // Órdenes y autorizaciones de obra social.
+        const ordenesCaja = h("div", {});
+        const pintarOrdenes = async () => {
+          try {
+            const os = (await getDocs(col(`clientes/${tel}/ordenes`))).docs
+                .map((d) => ({ref: d.ref, ...d.data()}))
+                .sort((a, b) => (b.vence || "").localeCompare(a.vence || ""));
+            const nNum = h("input", {maxlength: 40, placeholder: "Nº de orden"});
+            const nVence = h("input", {type: "date"});
+            const nSes = h("input", {type: "number", min: 1, max: 200, placeholder: "Sesiones"});
+            const nNota = h("input", {maxlength: 120, placeholder: "Nota (opcional)"});
+            const er = h("p", {role: "alert"});
+            ordenesCaja.replaceChildren(
+                ...os.map((o) => {
+                  const est = estadoOrden(o);
+                  return h("div", {class: "fila check"},
+                      h("span", {class: "ancho"},
+                          `Orden ${o.numero}` + (o.vence ? ` · vence ${o.vence.split("-").reverse().join("/")}` : "") +
+                          (o.sesiones ? ` · ${o.usadas || 0}/${o.sesiones} usadas` : "") +
+                          (o.nota ? ` · ${o.nota}` : "")),
+                      h("span", {class: "badge"}, est.texto),
+                      o.sesiones && (o.usadas || 0) < o.sesiones ?
+                        h("button", {class: "sec", onclick: async () => {
+                          await updateDoc(o.ref, {usadas: (o.usadas || 0) + 1});
+                          pintarOrdenes();
+                        }}, "Usó una") : [],
+                      h("button", {class: "sec", onclick: async () => {
+                        await deleteDoc(o.ref);
+                        pintarOrdenes();
+                      }}, "Borrar"));
+                }),
+                !os.length ? h("p", {class: "nota"}, "No tiene órdenes cargadas.") : [],
+                h("div", {class: "dos"}, h("label", {}, "Nº de orden", nNum),
+                    h("label", {}, "Vence", nVence)),
+                h("div", {class: "dos"}, h("label", {}, "Sesiones autorizadas", nSes),
+                    h("label", {}, "Nota", nNota)),
+                h("button", {onclick: async () => {
+                  if (!nNum.value.trim()) return aviso(er, "Falta el número de orden.");
+                  try {
+                    await addDoc(col(`clientes/${tel}/ordenes`), {
+                      numero: nNum.value.trim(), vence: nVence.value || "",
+                      sesiones: Number(nSes.value) || 0, usadas: 0,
+                      nota: nNota.value.trim(), creadoAt: serverTimestamp(),
+                    });
+                    pintarOrdenes();
+                  } catch (e) {
+                    aviso(er, "No se pudo guardar: " + e.message);
+                  }
+                }}, "Agregar orden"), er);
+          } catch (e) {
+            ordenesCaja.replaceChildren(h("p", {class: "error"}, "No se pudieron cargar las órdenes."));
+          }
+        };
+        if (emp.obrasSociales) pintarOrdenes();
         const stat = (n, texto, alerta) => h("div", {class: "stat" + (alerta ? " alerta" : "")},
             h("b", {}, n), h("span", {}, texto));
 
@@ -2889,6 +3075,8 @@
                 h("div", {class: "dos"},
                     h("label", {}, "Obra social / prepaga", obra),
                     h("label", {}, "Número de afiliado", afiliado)),
+                h("div", {class: "dos"}, h("label", {}, "Plan", plan)),
+                avisoObra,
                 h("div", {class: "dos"},
                     h("label", {}, "Contacto de emergencia", emNombre),
                     h("label", {}, "Teléfono del contacto", emTel)),
@@ -2900,6 +3088,7 @@
                         await updateDoc(c.ref, {
                           nombre: nombre.value.trim(), notas: notas.value.trim(),
                           obraSocial: obra.value.trim(), afiliado: afiliado.value.trim(),
+                          plan: plan.value.trim(),
                           dni: dni.value.replace(/\D/g, ""), email: email.value.trim(),
                           emergenciaNombre: emNombre.value.trim(),
                           emergenciaTel: emTel.value.trim(),
@@ -2911,6 +3100,8 @@
                       }
                     }}, "Guardar"), msg)) :
               h("p", {class: "nota"}, "Todavía no cargó su nombre en el bot."),
+            emp.obrasSociales ? h("div", {class: "ficha-sec"},
+                h("h3", {}, "Órdenes de obra social"), ordenesCaja) : [],
             h("div", {class: "ficha-sec"},
                 h("h3", {}, `Historial de ${et().turno.p}`),
                 turnos.length ? h("div", {class: "historial"}, turnos.slice(0, 15).map(
@@ -3676,11 +3867,25 @@
         // Obra social y nº de afiliado del paciente, para tenerlos a mano al atender.
         const cobertura = h("p", {class: "nota"});
         if (emp.obrasSociales) {
-          getDoc(doc(db, `empresas/${eid}/clientes/${t.clienteId}`)).then((c) => {
+          getDoc(doc(db, `empresas/${eid}/clientes/${t.clienteId}`)).then(async (c) => {
             const d = c.exists() ? c.data() : {};
             cobertura.textContent = d.obraSocial ?
-              `Cobertura: ${d.obraSocial}${d.afiliado ? ` · afiliado ${d.afiliado}` : ""}` :
-              "Cobertura: particular";
+              `Cobertura: ${d.obraSocial}${d.plan ? ` ${d.plan}` : ""}` +
+              `${d.afiliado ? ` · afiliado ${d.afiliado}` : ""}` : "Cobertura: particular";
+            if (!d.obraSocial) return;
+            const [obras, ords] = await Promise.all([
+              getDocs(col("obrasSociales")),
+              getDocs(col(`clientes/${t.clienteId}/ordenes`)).catch(() => null),
+            ]);
+            const obra = obras.docs.map((x) => x.data()).find((x) =>
+              String(x.nombre || "").trim().toLowerCase() === d.obraSocial.trim().toLowerCase());
+            const alertas = [];
+            if (!obra || obra.aceptada !== true) alertas.push("obra social no aceptada");
+            if (obra?.requiereOrden && ords &&
+                !ords.docs.some((x) => estadoOrden(x.data()).ok)) {
+              alertas.push("sin orden vigente");
+            }
+            if (alertas.length) cobertura.textContent += ` ⚠ ${alertas.join(", ")}`;
           }).catch(() => {});
         }
         detalle.replaceChildren(h("div", {class: "card detalle-turno"},
@@ -3909,7 +4114,10 @@
         recepcion: ["inicio", "agenda", "calendario", "chats", "clientes", "espera"],
         profesional: ["inicio", "agenda", "calendario", "clientes", "gestion"],
       };
-      if (emp.obrasSociales) secciones.push(["obras", "Obras sociales", vistaObras]);
+      if (emp.obrasSociales) {
+        secciones.push(["obras", "Obras sociales", vistaObras]);
+        secciones.push(["liquidacion", "Liquidación", vistaLiquidacion]);
+      }
       if (emp.comisiones === true) secciones.push(["comisiones", "Comisiones", vistaComisiones]);
       if (emp.ia?.activa === true) secciones.push(["asistente", "Asistente", vistaAsistente]);
       secciones.push(["probar", "Probar bot", vistaProbar]);
@@ -3924,7 +4132,7 @@
         unsub = null;
         $app.classList.toggle("ancho", ["calendario", "chats"].includes(id));
         $app.classList.toggle("angosto", ["agenda", "servicios", "profesionales",
-          "obras", "asistente", "probar", "espera", "exportar", "comisiones"].includes(id));
+          "obras", "asistente", "probar", "espera", "exportar", "comisiones", "liquidacion"].includes(id));
         nav.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("activo", b.dataset.id === id));
         const sec = secciones.find((x) => x[0] === id);
